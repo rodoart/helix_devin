@@ -1,0 +1,241 @@
+{
+    "pct_totsdo_ven_a": [
+        -Infinity,
+        0.0,
+        0.0037,
+        0.1029,
+        Infinity
+    ],
+    "meanmaxmop3m_a": [
+        -Infinity,
+        1.0,
+        1.0476190476190477,
+        1.25,
+        2.0,
+        Infinity
+    ],
+    "meanmaxmop9m_a": [
+        -Infinity,
+        1.0,
+        1.0769230769230769,
+        1.2,
+        1.5,
+        2.25,
+        Infinity
+    ],
+    "meanmaxmop9m_t": [
+        -Infinity,
+        1.0,
+        1.0909090909090908,
+        1.225,
+        1.5,
+        2.2857142857142856,
+        Infinity
+    ],
+    "sdo_amort_bmx_a": [
+        -Infinity,
+        0.0,
+        226219.0,
+        1137158.0,
+        Infinity
+    ],
+    "sdo_ven_a": [
+        -Infinity,
+        0.0,
+        890.0,
+        17446.0,
+        Infinity
+    ],
+    "meanmaxmop6m_t": [
+        -Infinity,
+        1.0,
+        1.0384615384615385,
+        1.1666666666666667,
+        1.4166666666666667,
+        2.1666666666666665,
+        Infinity
+    ],
+    "sdo_total_bmx_a": [
+        -Infinity,
+        0.0,
+        37201.0,
+        184355.0,
+        474697.0,
+        1047436.0,
+        2601947.0,
+        Infinity
+    ],
+    "meanmaxmop12m_t": [
+        -Infinity,
+        1.0,
+        1.0357142857142858,
+        1.1290322580645162,
+        1.2857142857142858,
+        1.5833333333333333,
+        2.375,
+        Infinity
+    ],
+    "init_bal_bmx_a": [
+        -Infinity,
+        0.0,
+        51000.0,
+        276000.0,
+        700000.0,
+        1200000.0,
+        2350000.0,
+        5000000.0,
+        Infinity
+    ],
+    "pct_util_rev_bco_a": [
+        -Infinity,
+        0.0034,
+        0.0872,
+        0.191,
+        0.308,
+        0.427,
+        0.5677,
+        0.7046,
+        0.8449,
+        0.9535,
+        Infinity
+    ],
+    "pct_util_rev_a": [
+        -Infinity,
+        0.0,
+        0.0371,
+        0.1503,
+        0.2775,
+        0.4058,
+        0.5448,
+        0.6865,
+        0.8412,
+        0.9768,
+        Infinity
+    ],
+    "cuentas_lp_c": [
+        -Infinity,
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        6.0,
+        Infinity
+    ],
+    "cuentas_lp_t": [
+        -Infinity,
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        10.0,
+        Infinity
+    ],
+    "sdo_revol_bmx_a": [
+        -Infinity,
+        0.0,
+        55549.0,
+        345879.0,
+        1112341.0,
+        Infinity
+    ],
+    "tctasabiertasu18m": [
+        -Infinity,
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        7.0,
+        Infinity
+    ],
+    "init_bal_revol_finan_a": [
+        -Infinity,
+        0.0,
+        434.0,
+        4104.0,
+        19095.0,
+        120000.0,
+        Infinity
+    ],
+    "meanmaxmop3m_t": [
+        -Infinity,
+        1.0,
+        1.0625,
+        1.25,
+        2.0,
+        Infinity
+    ],
+    "maxmaxmop12m_bco": [
+        -Infinity,
+        1.0,
+        2.0,
+        3.0,
+        Infinity
+    ],
+    "tctasabiertasu12m": [
+        -Infinity,
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        Infinity
+    ],
+    "maxmaxmop6m_bco": [
+        -Infinity,
+        1.0,
+        2.0,
+        Infinity
+    ],
+    "maxmaxmop9m_bco": [
+        -Infinity,
+        1.0,
+        2.0,
+        Infinity
+    ],
+    "maxnoatr6m_a": [
+        -Infinity,
+        0.0,
+        1.0,
+        2.0,
+        4.0,
+        Infinity
+    ],
+    "pct_util_rev_finan_a": [
+        -Infinity,
+        0.0,
+        0.0936,
+        0.3683,
+        0.5887,
+        0.7979,
+        0.9009,
+        Infinity
+    ],
+    "maxmesesapert_bco": [
+        -Infinity,
+        20.0,
+        51.0,
+        77.0,
+        94.0,
+        112.0,
+        134.0,
+        155.0,
+        189.0,
+        230.0,
+        Infinity
+    ],
+    "maxmesesapertura": [
+        -Infinity,
+        40.0,
+        81.0,
+        103.0,
+        127.0,
+        154.0,
+        186.0,
+        223.0,
+        263.0,
+        330.0,
+        Infinity
+    ]
+}
