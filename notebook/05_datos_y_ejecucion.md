@@ -11,8 +11,10 @@ Todos los registros son artificiales. Cada archivo principal contiene 15 filas p
 | `api_reference/sample_data/accionistas_input.csv` | 15 | Créditos TL para las reglas ampliadas de accionistas |
 | `api_reference/sample_data/tipos_cambio.csv` | 15 | Un promedio USD y UDI por mes |
 | `api_reference/sample_data/iq_consultas_input.csv` | 15 | Consultas CONMIUK con distintas antigüedades |
+| `api_reference/sample_data/datapull_pfaes_input.csv` | 15 | Créditos canónicos para las 10 variables Datapull PFAEs |
+| `api_reference/sample_data/datapull_acc_input.csv` | 15 | Créditos canónicos para las 4 variables Datapull Accionistas |
 
-Los ejemplos incorporan cuentas abiertas/cerradas, aperturas recientes/antiguas, observaciones excluidas, moneda MX/US/UD, productos distintos y saldos vencidos. No constituyen una distribución representativa ni sirven para evaluar desempeño del score.
+Los ejemplos incorporan cuentas abiertas/cerradas, aperturas recientes/antiguas, observaciones excluidas, moneda MX/US/UD, productos distintos y saldos vencidos. Los dos CSV Datapull usan nombres normalizados en minúsculas, incluyen historiales de 24 posiciones, rachas MOP 1/2/4/7 y categorías `tdc_rev`, `automovil`, `PFAE` y `personal`. No reproducen el esquema Hive crudo desconocido. Ninguno constituye una distribución representativa ni sirve para evaluar desempeño del score.
 
 ## Regenerar y ejecutar
 
@@ -23,19 +25,21 @@ python -m api_reference.simulate_inputs
 python -m api_reference.run_examples
 ```
 
-El segundo comando imprime un diccionario con 26 resultados DnB, 16 PFAEs y 26 accionistas. Los `NaN` mostrados por Python representan faltantes SAS; deben transformarse a `null` al serializar una respuesta JSON estricta.
+El segundo comando imprime 82 resultados: 26 DnB SAS, 16 PFAEs SAS, 26 accionistas SAS, 10 PFAEs Datapull TL y 4 accionistas Datapull TL. Estos últimos aparecen bajo `datapull_tl_pfaes` y `datapull_tl_accionistas`. Los `NaN` mostrados por Python representan faltantes; deben transformarse a `null` al serializar una respuesta JSON estricta.
 
 ## Pruebas y salidas esperadas
 
-`api_reference/sample_data/expected_output.json` contiene la salida esperada de los ejemplos Python para los cinco CSV. Usa `null` donde la implementación devuelve `NaN`. Es un **baseline de regresión de este código**, no una salida obtenida de SAS ni una certificación de equivalencia con producción; los supuestos pendientes se detallan en `06_faltantes_pfae_dnb.md`.
+`api_reference/sample_data/expected_output.json` contiene la salida esperada de los ejemplos Python para los cinco CSV SAS. Usa `null` donde la implementación devuelve `NaN`. `api_reference/sample_data/datapull_expected_output.json` contiene las 14 salidas Datapull TL para los otros dos CSV. Ambos son **baselines de regresión de este código**, no salidas obtenidas de SAS/PySpark ni certificaciones de equivalencia con producción; los supuestos SAS pendientes se detallan en `06_faltantes_pfae_dnb.md`.
 
 Ejecutar las pruebas desde la raíz:
 
 ```bash
-python -m unittest api_reference.test_examples -v
+python -m unittest api_reference.test_examples api_reference.test_datapull_inputs api_reference.test_datapull_examples -v
 ```
 
-El módulo `api_reference/test_examples.py` lee los CSV reales, ejecuta las tres cadenas y comprueba las 68 salidas con tolerancia numérica. También verifica 15 registros por CSV, una sola llave por solicitud, cobertura contra `model_var_reference`, filtros TL (13 créditos PFAEs y 14 accionistas) y códigos especiales/truncamiento de `SQLRatio`.
+El módulo `api_reference/test_examples.py` lee los cinco CSV SAS, ejecuta las tres cadenas y comprueba las 68 salidas con tolerancia numérica. También verifica 15 registros por CSV, una sola llave por solicitud, cobertura contra `model_var_reference`, filtros TL (13 créditos PFAEs y 14 accionistas) y códigos especiales/truncamiento de `SQLRatio`.
+
+`api_reference/test_datapull_inputs.py` valida los otros dos CSV y que `07_datapull_online.md` contenga exactamente las 14 variables Datapull de los catálogos. `api_reference/test_datapull_examples.py` ejecuta las 14 funciones individuales y `calculate_all`, contrasta `datapull_expected_output.json` y prueba rachas, alineación, relleno, faltantes y el predicado no Banamex. Ninguno ejecuta PySpark.
 
 Si una regla confirmada cambia, hay que actualizar deliberadamente la implementación y el baseline. Si cambian los CSV generados, se debe recalcular el JSON y revisar cada diferencia; no se debe regenerar automáticamente durante las pruebas.
 
@@ -46,6 +50,8 @@ DnB utiliza directamente `HIST`, adaptado a `PYMTS_HIST`; fechas `DT_OPEN`, `DT_
 TL utiliza las llaves, `TYP`, `TYP_CR`, `ID_CON`, `NM_GRNTOR`, `ID_OBSVN`, `IND_CURR_MOP`, `DT_OPEN`, `DT_CANC`, `DT_RPT`, `MIS_DATE`, `ID_CCY`, `PYMTS_HIST` y los importes `AMT_MAX_CR`, `AMT_CR_LMT`, `AMT_PYMT`, `AMT_OUT_DT_REMN`, `AMT_PYMT_MN`, `AMT_CURR_REMN`.
 
 IQ usa `FECHA_CONSULTA`, `MIS_DATE` (o el prefijo de `ID_REF`) y se presupone previamente filtrado a `CONMIUK`. `FOLIO_CONSULTA` es solo ilustrativo: no se deduplica porque la regla original no está disponible.
+
+Datapull usa llaves y fechas de corte/reporte, `id_con`, `typ_cr`, `nm_grntor`, `pymts_hist`, saldos/mora y contadores de pagos. El detalle de campos, casteos y diferencia frente a la tabla cruda está en `07_datapull_online.md`.
 
 ## Uso de funciones individuales
 
@@ -62,11 +68,15 @@ ratio_pfae = calculate_autil_rev1(rows, tipos_cambio)
 Para calcular todo sin repetir preparación:
 
 ```python
-from api_reference import accionistas, dnb, pfae
+from api_reference import accionistas, datapull_acc, datapull_pfaes, dnb, pfae
 
 vars_dnb = dnb.calculate_all(dnb_rows)
 vars_pfae = pfae.calculate_all(tl_rows, tipos_cambio, consultas_iq)
 vars_acc = accionistas.calculate_all(tl_rows_acc, tipos_cambio)
+vars_datapull_pfae = datapull_pfaes.calculate_all(datapull_pfae_rows)
+vars_datapull_acc = datapull_acc.calculate_all(datapull_acc_rows)
 ```
+
+Las funciones Datapull TL individuales siguen el mismo patrón, por ejemplo `datapull_pfaes.calculate_total_rmx_streak_4m(rows)` y `datapull_acc.calculate_total_mx_streak_2m(rows)`. Solo necesitan la tabla de créditos de una solicitud; no reciben tipos de cambio ni tablas adicionales.
 
 El código es deliberadamente explícito para que el equipo de API lo traduzca a cualquier lenguaje. No es una librería productiva optimizada ni un cliente de bases de datos.

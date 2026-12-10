@@ -1,0 +1,20 @@
+{
+  "datapull_tl_pfaes": {
+    "sdo_venc_cliente": 100000.0,
+    "sdo_moroso_cliente_banamex": 27750.0,
+    "pct_outp_cliente_no_banamex": 0.10526315789473684,
+    "total_max_mop_full": 9.0,
+    "total_rmx_streak_4m": 0.16666666666666666,
+    "total_rmx_streak_7m": 0.125,
+    "automovil_min_rchp_1m": 0.0,
+    "pfae_min_rchp_1m": 0.0,
+    "tdc_rev_max_rchp_2m": 0.24293785310734464,
+    "automovil_max_rch_1m_9c": 1.0
+  },
+  "datapull_tl_accionistas": {
+    "total_mx_streak_2m": 6.0,
+    "sdo_moroso_cliente": 93750.0,
+    "personal_min_view": 24.0,
+    "total_rchp_2m": 0.10254372019077901
+  }
+}

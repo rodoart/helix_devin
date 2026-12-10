@@ -2,20 +2,20 @@
 
 ## Objetivo
 
-Este directorio documenta la transformación de insumos a variables del ensemble Helix para sus tres componentes **online**. No incluye Débito ni Crédito batch, artefactos del modelo, pesos del ensemble ni cálculo del score. Los archivos SAS proceden de una transcripción visual y deben contrastarse con sus fuentes antes de usarse en producción.
+Este directorio documenta la transformación de insumos a variables del ensemble Helix para sus tres componentes **online**. No incluye Débito ni Crédito batch, artefactos del modelo, pesos del ensemble ni cálculo del score. Los archivos SAS y Python/PySpark proceden de transcripciones visuales y deben contrastarse con sus fuentes antes de usarse en producción.
 
 ## Cobertura
 
-`model_var_reference` contiene 82 variables online. Este trabajo cubre las **68 marcadas como SAS**:
+`model_var_reference` contiene 82 variables online. La documentación cubre las **68 marcadas como SAS** y las **14 marcadas como Datapull**:
 
-| Componente | Variables SAS | Con SQL final entregado | Fórmula ausente/inferida | Datapull pendientes |
+| Componente | Variables SAS | Con SQL final entregado | Fórmula SAS ausente/inferida | Datapull documentadas |
 |---|---:|---:|---:|---:|
 | DnB | 26 | 0 agregaciones; sí preparación | 26 agregaciones | 0 |
 | PFAEs | 16 | 13 TL | 3 consultas IQ | 10 |
 | Accionistas | 26 | 23 TL | 3 TL | 4 |
 | **Total** | **68** | **36 finales + preparación** | **32 finales** | **14** |
 
-Las funciones inferidas están identificadas con `SUPUESTO` en su docstring. No son una afirmación de equivalencia con el modelo productivo.
+Las funciones SAS inferidas están identificadas con `SUPUESTO` en su docstring. `api_reference` contiene 68 funciones explicativas SAS y 14 funciones Datapull TL, identificadas en módulos `datapull_*` y documentadas en `07_datapull_online.md`. Nada de ello es una afirmación de equivalencia con el modelo productivo.
 
 ## Documentos
 
@@ -25,6 +25,7 @@ Las funciones inferidas están identificadas con `SUPUESTO` en su docstring. No 
 - `04_contrato_api_y_riesgos.md`: recomendaciones para una implementación online.
 - `05_datos_y_ejecucion.md`: CSV sintéticos, ejecución, pruebas y estructura del código Python.
 - `06_faltantes_pfae_dnb.md`: artefactos y reglas aún necesarios para validar DnB y PFAEs.
+- `07_datapull_online.md`: 14 variables Datapull, pipelines Python/PySpark, entradas/salidas y riesgos online.
 
 ## Código de referencia
 
@@ -34,10 +35,15 @@ Las funciones inferidas están identificadas con `SUPUESTO` en su docstring. No 
 - `tl_common.py`: preparación común de TransUnion + Círculo de Crédito (TL).
 - `dnb.py`: 26 funciones DnB.
 - `pfae.py`: 13 funciones TL y 3 funciones IQ.
-- `accionistas.py`: 26 funciones de accionistas.
-- `simulate_inputs.py`: genera los cinco CSV sintéticos.
-- `run_examples.py`: ejecuta las cadenas completas sobre una solicitud.
-- `test_examples.py`: prueba las salidas esperadas de los CSV y las reglas comunes.
+- `accionistas.py`: 26 funciones SAS de accionistas.
+- `datapull_tl_common.py`: preparación y UDF explicativas compartidas de Datapull TL.
+- `datapull_pfaes.py`: 10 funciones Datapull TL de PFAEs.
+- `datapull_acc.py`: 4 funciones Datapull TL de Accionistas.
+- `simulate_inputs.py`: genera los siete CSV sintéticos (cinco SAS y dos Datapull).
+- `run_examples.py`: ejecuta las 82 variables SAS y Datapull TL sobre los ejemplos.
+- `test_examples.py`: prueba las salidas esperadas de los cinco CSV SAS y las reglas comunes.
+- `test_datapull_inputs.py`: valida los dos CSV Datapull y su cobertura documental.
+- `test_datapull_examples.py`: ejecuta las 14 funciones Datapull TL y contrasta su baseline.
 
 El patrón es siempre una lista de diccionarios perteneciente a una solicitud. Los registros TL se agrupan conceptualmente por `ID_REF, ID_SEQ`; PFAEs conserva `ID_SEQ_HIST` en la pivote y lo enlaza con `ID_SEQ` del buró. Las llaves no se convierten a `float`.
 

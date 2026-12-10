@@ -1,6 +1,10 @@
 # PFAEs online
 
-## Archivos revisados y flujo
+## Variables Datapull
+
+Además de las 16 variables SAS descritas abajo, PFAEs tiene 10 variables Datapull: `sdo_venc_cliente`, `sdo_moroso_cliente_banamex`, `pct_outp_cliente_no_banamex`, `total_max_mop_full`, `total_rmx_streak_4m`, `total_rmx_streak_7m`, `automovil_min_rchp_1m`, `pfae_min_rchp_1m`, `tdc_rev_max_rchp_2m` y `automovil_max_rch_1m_9c`. Su flujo Python/PySpark, fórmulas, insumos, salidas y riesgos están en `07_datapull_online.md`. Las funciones explicativas `calculate_*` están en `api_reference/datapull_pfaes.py`, deliberadamente separadas de las variables SAS de `api_reference/pfae.py`.
+
+## Archivos revisados y flujo SAS
 
 Los pasos numerados están en `datapull/sas_codes_text/pfaes/variables_tl_pfaes_online`.
 

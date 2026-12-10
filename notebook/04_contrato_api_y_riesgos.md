@@ -59,4 +59,4 @@ La fecha relevante es el reporte del crédito, no la fecha de llamada. Para baja
 2. Obtener las reglas IQ `No_Consult91d_CONMIUK`, `No_ConsDe4a9m`, `No_Consult181d_CONMIUK`, incluidos límites de días/meses y deduplicación.
 3. Confirmar `pctctasven_u13_24m_t`, `pctctas_pctmop1_6m_1006m` y `meannoatr12m_t`.
 4. Validar los SAS transcritos de imágenes contra los archivos originales.
-5. Implementar posteriormente las 14 variables Datapull en PySpark, fuera de esta entrega.
+5. Las 14 variables Datapull TL tienen funciones explicativas en `api_reference/datapull_pfaes.py` y `api_reference/datapull_acc.py`, con entradas y baseline sintéticos. Falta validarlas contra salidas PySpark de oro. B2 está corregido en ambas fuentes y B1 en ACC; la revisión de la colecta completa dejó pendientes los nombres de importación y la carga de `parse_vars_types` descritos en `07_datapull_online.md`.

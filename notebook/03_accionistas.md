@@ -1,6 +1,10 @@
 # Accionistas online
 
-## Archivos y flujo
+## Variables Datapull
+
+Además de las 26 variables SAS descritas abajo, Accionistas tiene cuatro variables Datapull: `total_mx_streak_2m`, `sdo_moroso_cliente`, `personal_min_view` y `total_rchp_2m`. Su flujo Python/PySpark, fórmulas, insumos, salidas y riesgos están en `07_datapull_online.md`. Las funciones explicativas `calculate_*` están en `api_reference/datapull_acc.py`, separadas de las variables SAS de `api_reference/accionistas.py`. Para `total_mx_streak_2m`, ACC ya conserva los conteos con `include_num != 1`; la copia PFAEs todavía tiene la condición anterior, aunque esa variable no pertenece a su catálogo final.
+
+## Archivos y flujo SAS
 
 La ruta es `datapull/sas_codes_text/shareholder/variables_tl_accionistas_online`.
 
