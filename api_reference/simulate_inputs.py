@@ -197,12 +197,12 @@ def exchange_rows() -> list[dict]:
 
 
 def consultation_rows() -> list[dict]:
-    """Salida: 15 consultas IQ sintéticas con antigüedades de 5 a 900 días."""
-    days = [5, 20, 45, 80, 95, 130, 175, 185, 220, 270, 320, 400, 500, 700, 900]
+    """Salida: 15 consultas IQ con MI/UK/OT y antigüedades de -10 a 900 días."""
+    days = [-10, 20, 45, 80, 95, 130, 175, 185, 220, 270, 320, 400, 500, 700, 900]
     return [{
         **_base(index + 1),
-        "FECHA_CONSULTA": (INQUIRY_DATE - timedelta(days=age)).isoformat(),
-        "FUENTE": "CONMIUK",
+        "DT_RQST_BUR": (INQUIRY_DATE - timedelta(days=age)).isoformat(),
+        "TYP_CON": ["MI", "UK", "OT"][index % 3],
         "FOLIO_CONSULTA": f"IQ-SIM-{index + 1:02d}",
     } for index, age in enumerate(days)]
 

@@ -89,3 +89,13 @@ Ya corregí B1, B2 y B3.
 
 La tercer tarea es crear códigos de python que se utilizarán para entregar al equipo de API que simulan cada una de las tranformaciones requeridas para llegar a la variable final, como habíamos hecho con SAS, pero deja muy claro que estas variables son del datapull tl. recuerda la sintaxis de def calculate_var_final. Es como la vez pasada pero ahora con lo de Python.
 -
+## Dudas de SAS
+
+Nuevamente subí fotos de la pantalla a la carpeta @tmp extrae el texto como ya sabes.
+
+- Contienen los dos archivos faltantes de SAS
+- respuestas.txt respuestas a algunas de las preguntas.
+
+
+Ve si estas respuestas y los archivos ya satisfacen tus dudas. Si sí, corrige los archivos de python que estaban pendientes.
+

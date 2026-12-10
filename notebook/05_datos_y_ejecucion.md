@@ -10,7 +10,7 @@ Todos los registros son artificiales. Cada archivo principal contiene 15 filas p
 | `api_reference/sample_data/pfae_input.csv` | 15 | Créditos TL; incluye un `TYP=2` que PFAEs excluye |
 | `api_reference/sample_data/accionistas_input.csv` | 15 | Créditos TL para las reglas ampliadas de accionistas |
 | `api_reference/sample_data/tipos_cambio.csv` | 15 | Un promedio USD y UDI por mes |
-| `api_reference/sample_data/iq_consultas_input.csv` | 15 | Consultas CONMIUK con distintas antigüedades |
+| `api_reference/sample_data/iq_consultas_input.csv` | 15 | Consultas MI/UK/OT con antigüedades de -10 a 900 días |
 | `api_reference/sample_data/datapull_pfaes_input.csv` | 15 | Créditos canónicos para las 10 variables Datapull PFAEs |
 | `api_reference/sample_data/datapull_acc_input.csv` | 15 | Créditos canónicos para las 4 variables Datapull Accionistas |
 
@@ -29,7 +29,7 @@ El segundo comando imprime 82 resultados: 26 DnB SAS, 16 PFAEs SAS, 26 accionist
 
 ## Pruebas y salidas esperadas
 
-`api_reference/sample_data/expected_output.json` contiene la salida esperada de los ejemplos Python para los cinco CSV SAS. Usa `null` donde la implementación devuelve `NaN`. `api_reference/sample_data/datapull_expected_output.json` contiene las 14 salidas Datapull TL para los otros dos CSV. Ambos son **baselines de regresión de este código**, no salidas obtenidas de SAS/PySpark ni certificaciones de equivalencia con producción; los supuestos SAS pendientes se detallan en `06_faltantes_pfae_dnb.md`.
+`api_reference/sample_data/expected_output.json` contiene la salida esperada de los ejemplos Python para los cinco CSV SAS. Usa `null` donde la implementación devuelve `NaN`. `api_reference/sample_data/datapull_expected_output.json` contiene las 14 salidas Datapull TL para los otros dos CSV. Ambos son **baselines de regresión de este código**, no salidas obtenidas de SAS/PySpark ni certificaciones de equivalencia con producción; las tres hipótesis pendientes de Accionistas se detallan en `03_accionistas.md`.
 
 Ejecutar las pruebas desde la raíz:
 
@@ -37,7 +37,7 @@ Ejecutar las pruebas desde la raíz:
 python -m unittest api_reference.test_examples api_reference.test_datapull_inputs api_reference.test_datapull_examples -v
 ```
 
-El módulo `api_reference/test_examples.py` lee los cinco CSV SAS, ejecuta las tres cadenas y comprueba las 68 salidas con tolerancia numérica. También verifica 15 registros por CSV, una sola llave por solicitud, cobertura contra `model_var_reference`, filtros TL (13 créditos PFAEs y 14 accionistas) y códigos especiales/truncamiento de `SQLRatio`.
+El módulo `api_reference/test_examples.py` lee los cinco CSV SAS, ejecuta las tres cadenas y comprueba las 68 salidas con tolerancia numérica. También verifica 15 registros por CSV, una sola llave por solicitud, cobertura contra `model_var_reference`, filtros TL (13 créditos PFAEs y 14 accionistas), códigos `SQLRatio`, ratios DnB con `INIT_BAL`/truncamiento/`-99999`, y filtros IQ con fechas futuras.
 
 `api_reference/test_datapull_inputs.py` valida los otros dos CSV y que `07_datapull_online.md` contenga exactamente las 14 variables Datapull de los catálogos. `api_reference/test_datapull_examples.py` ejecuta las 14 funciones individuales y `calculate_all`, contrasta `datapull_expected_output.json` y prueba rachas, alineación, relleno, faltantes y el predicado no Banamex. Ninguno ejecuta PySpark.
 
@@ -45,11 +45,11 @@ Si una regla confirmada cambia, hay que actualizar deliberadamente la implementa
 
 ## Esquema de las entradas principales
 
-DnB utiliza directamente `HIST`, adaptado a `PYMTS_HIST`; fechas `DT_OPEN`, `DT_CLO`, `DT_UPD`; `MIS_DATE`; buckets `DAYS_29`, `DAYS_59`, `DAYS_89`, `DAYS_119`, `DAYS_179`, `MORE_180_DAYS`; `CURR`, `TERM`, `GRNTOR_TYP` y `CR_TYP`. Para las agregaciones inferidas se añaden `INIT_BAL` y `CR_LIM`, cuyos nombres reales deben confirmarse.
+DnB utiliza directamente `HIST`, adaptado a `PYMTS_HIST`; fechas `DT_OPEN`, `DT_CLO`, `DT_UPD`; `MIS_DATE`; buckets `DAYS_29`, `DAYS_59`, `DAYS_89`, `DAYS_119`, `DAYS_179`, `MORE_180_DAYS`; `CURR`, `TERM`, `GRNTOR_TYP`, `CR_TYP` e `INIT_BAL`. El CSV conserva también `CR_LIM` porque existe en el layout, pero las variables finales transcritas no lo usan.
 
 TL utiliza las llaves, `TYP`, `TYP_CR`, `ID_CON`, `NM_GRNTOR`, `ID_OBSVN`, `IND_CURR_MOP`, `DT_OPEN`, `DT_CANC`, `DT_RPT`, `MIS_DATE`, `ID_CCY`, `PYMTS_HIST` y los importes `AMT_MAX_CR`, `AMT_CR_LMT`, `AMT_PYMT`, `AMT_OUT_DT_REMN`, `AMT_PYMT_MN`, `AMT_CURR_REMN`.
 
-IQ usa `FECHA_CONSULTA`, `MIS_DATE` (o el prefijo de `ID_REF`) y se presupone previamente filtrado a `CONMIUK`. `FOLIO_CONSULTA` es solo ilustrativo: no se deduplica porque la regla original no está disponible.
+IQ usa `DT_RQST_BUR`, `MIS_DATE` (o el prefijo de `ID_REF`) y `TYP_CON`. Los valores MI/UK alimentan los conteos de 91/181 días; OT permite comprobar el filtro y que `No_ConsDe4a9m` no lo aplica. `FOLIO_CONSULTA` es ilustrativo: el SAS cuenta filas y no lo deduplica.
 
 Datapull usa llaves y fechas de corte/reporte, `id_con`, `typ_cr`, `nm_grntor`, `pymts_hist`, saldos/mora y contadores de pagos. El detalle de campos, casteos y diferencia frente a la tabla cruda está en `07_datapull_online.md`.
 

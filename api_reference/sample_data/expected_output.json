@@ -1,6 +1,6 @@
 {
   "dnb": {
-    "pct_totsdo_ven_a": 0.03041018387553041,
+    "pct_totsdo_ven_a": 0.0304,
     "sdo_revol_bmx_a": 165000.0,
     "meanmaxmop9m_t": 2.6666666666666665,
     "cuentas_lp_c": 1.0,
@@ -9,9 +9,9 @@
     "meanmaxmop3m_a": null,
     "meanmaxmop3m_t": null,
     "tctasabiertasu18m": 2.0,
-    "pct_util_rev_a": 0.08163551401869158,
+    "pct_util_rev_a": 0.0691,
     "maxmaxmop9m_bco": 3.0,
-    "pct_util_rev_bco_a": 0.08558823529411765,
+    "pct_util_rev_bco_a": 0.0727,
     "meanmaxmop12m_t": 1.1818181818181819,
     "maxmaxmop12m_bco": 3.0,
     "init_bal_revol_finan_a": 1850000.0,
@@ -25,7 +25,7 @@
     "sdo_ven_a": 21500.0,
     "init_bal_bmx_a": 5175000.0,
     "sdo_total_bmx_a": 350450.0,
-    "pct_util_rev_finan_a": 0.0808974358974359
+    "pct_util_rev_finan_a": 0.0682
   },
   "pfae": {
     "apctsdovlin_hip0": 0.19,
@@ -41,9 +41,9 @@
     "pctctasincat12m_otr0_a": 0.0,
     "aprouti_traamo0bmx1": 0.41,
     "mean_del_ew_24m_trasunsbmx1": 0.7329043543298603,
-    "No_Consult91d_CONMIUK": 4.0,
+    "No_Consult91d_CONMIUK": 3.0,
     "No_ConsDe4a9m": 5.0,
-    "No_Consult181d_CONMIUK": 7.0
+    "No_Consult181d_CONMIUK": 5.0
   },
   "accionistas": {
     "apctctas_uti80mas": 0.0,

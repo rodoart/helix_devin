@@ -1,29 +1,33 @@
-"""Traducción orientativa de DnB; las agregaciones no venían en el SAS entregado.
+"""Traducción de las 26 variables SAS de DnB para una solicitud online.
 
 CONTRATO COMÚN
 --------------
 Entrada: ``rows`` es una lista de diccionarios, uno por crédito DnB de la misma
 solicitud. Cada fila debe llevar ``id_ref`` (prefijo YYYYMMDD de consulta) y
 ``id_seq`` (o ``id_seq_hist``), además de los campos descritos en
-``prepare_dnb_rows``. Se aceptan números o cadenas numéricas y nombres de
+``prepare_dnb_rows``. Proviene de una sola tabla equivalente a
+``INT_IBC_CR_PYME_TXN_D``. Se aceptan números o cadenas numéricas y nombres de
 columnas en cualquier capitalización. Las funciones individuales admiten filas
 crudas o ya preparadas por ``prepare_dnb_rows``.
 
 Salida: cada ``calculate_*`` devuelve un ``float`` para la solicitud completa,
 no un valor por crédito. ``math.nan`` representa un faltante de SAS y debe
-serializarse como ``null`` en JSON estricto. Las funciones no escriben archivos
-ni consultan bases de datos.
+serializarse como ``null`` en JSON estricto. Los ratios con denominador cero o
+faltante devuelven ``-99999``, según la imputación indicada en ``respuestas.txt``.
+Las funciones no escriben archivos ni consultan bases de datos.
 
-Las condiciones se deducen de los sufijos (_a abierta, _t total, _c cerrada),
-BNX/BCO/FINAN y de quant_splits_dict_dnb.json. Deben validarse con el SAS original.
+Las reglas provienen de ``03_bureau_prep_dnd.sas`` y ``04_dnb_vars.sas``. Los
+ratios son ratios de sumas truncados a cuatro decimales y usan ``INIT_BAL`` como
+denominador revolvente, tal como aparece en el SAS.
 """
 
 from __future__ import annotations
 
+import math
 from typing import List
 
 from .common import (
-    MISSING, Row, is_missing, months_between, normalise_rows, num, ordinary_ratio,
+    MISSING, Row, is_missing, months_between, normalise_rows, num,
     payment_history, s, sas_max, sas_mean, sas_sum,
 )
 
@@ -34,14 +38,16 @@ def prepare_dnb_rows(rows: List[Row]) -> List[Row]:
     Entrada: ``rows`` de una misma solicitud con ``id_ref``, ``id_seq`` (o
     ``id_seq_hist``), ``mis_date``, ``dt_open``, ``dt_clo``, ``dt_upd``, ``hist``,
     ``curr``, ``days_29``, ``days_59``, ``days_89``, ``days_119``, ``days_179``,
-    ``more_180_days``, ``term``, ``grntor_typ``, ``cr_typ``, ``init_bal`` y
-    ``cr_lim``. Los importes de buckets ausentes se tratan como cero; una fecha
-    de cierre vacía significa cuenta abierta. Los nombres pueden venir en
-    mayúsculas. Se aceptan también filas con ``_dnb_prepared=True``.
+    ``more_180_days``, ``term``, ``grntor_typ``, ``cr_typ`` e ``init_bal``. Los
+    importes de buckets ausentes se tratan como cero; una fecha de cierre vacía
+    significa cuenta abierta. ``init_bal`` viene directamente del layout DnB;
+    ``cr_lim`` puede existir en la fuente, pero no interviene en estas variables.
+    Los nombres pueden venir en mayúsculas. Se aceptan también filas con
+    ``_dnb_prepared=True``.
 
     Salida: copias de las filas que tienen ``id_ref``, con apertura, antigüedad,
     saldos, otorgante, tipo de crédito y ventanas MOP/NOATR calculadas. No agrega
-    por solicitud. ``init_bal`` y ``cr_lim`` son supuestos de nombre/origen.
+    por solicitud.
     """
     prepared = []
     for original in normalise_rows(rows):
@@ -95,13 +101,15 @@ def prepare_dnb_rows(rows: List[Row]) -> List[Row]:
         if (is_missing(row["noatr6m"]) or is_missing(row["noatr18m"])) and not is_missing(row["noatr3m"]):
             row["noatr6m"] = row["noatr3m"]
         row["init_bal"] = num(row.get("init_bal"))
-        row["cr_lim"] = num(row.get("cr_lim"))
         prepared.append(row)
     return prepared
 
 
-def _sum(rows: List[Row], field: str, condition=lambda row: True) -> float:
-    return sas_sum(num(row.get(field)) for row in prepare_dnb_rows(rows) if condition(row))
+def _sum(rows: List[Row], field: str, condition=lambda row: True,
+         population=lambda row: True) -> float:
+    """Replica SUM(CASE...): los ELSE 0 cuentan dentro de la población SQL."""
+    data = [row for row in prepare_dnb_rows(rows) if population(row)]
+    return sas_sum(num(row.get(field)) if condition(row) else 0.0 for row in data)
 
 
 def _mean(rows: List[Row], field: str, condition=lambda row: True) -> float:
@@ -112,36 +120,54 @@ def _max(rows: List[Row], field: str, condition=lambda row: True) -> float:
     return sas_max(num(row.get(field)) for row in prepare_dnb_rows(rows) if condition(row))
 
 
-def _utilisation(rows: List[Row], condition) -> float:
-    selected = [row for row in prepare_dnb_rows(rows) if condition(row)]
-    return ordinary_ratio(
-        sas_sum(num(row.get("saldo_total")) for row in selected),
-        sas_sum(num(row.get("cr_lim")) for row in selected),
-    )
+def _ratio(numerator: float, denominator: float) -> float:
+    """Trunca como INT de SAS; aplica la imputación -99999 de respuestas.txt."""
+    if is_missing(denominator) or denominator == 0:
+        return -99999.0
+    if is_missing(numerator):
+        return MISSING
+    return math.trunc(numerator / denominator * 10000) / 10000.0
+
+
+def _utilisation(rows: List[Row], condition, population=lambda row: True) -> float:
+    """Calcula SUM(saldo_total)/SUM(init_bal) dentro del universo del SQL."""
+    data = [row for row in prepare_dnb_rows(rows) if population(row)]
+    if not data:
+        return MISSING
+    numerator = sas_sum(num(row.get("saldo_total")) if condition(row) else 0.0 for row in data)
+    denominator = sas_sum(num(row.get("init_bal")) if condition(row) else 0.0 for row in data)
+    return _ratio(numerator, denominator)
 
 
 def calculate_pct_totsdo_ven_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB de una solicitud; salida: proporción vencida en abiertos.
 
-    SUPUESTO SQL: SUM(saldo_ven) / SUM(saldo_total) WHERE abierta = 1.
+    Equivalente SQL: SUM(saldo_ven) / SUM(saldo_total) WHERE abierta = 1.
     Es ratio de sumas, no promedio de ratios; no usa los códigos de ratio_100.
     """
-    selected = [r for r in prepare_dnb_rows(rows) if r["abierta"] == 1]
-    return ordinary_ratio(sas_sum(r["saldo_ven"] for r in selected), sas_sum(r["saldo_total"] for r in selected))
+    data = prepare_dnb_rows(rows)
+    if not data:
+        return MISSING
+    numerator = sas_sum(r["saldo_ven"] if r["abierta"] == 1 else 0.0 for r in data)
+    denominator = sas_sum(r["saldo_total"] if r["abierta"] == 1 else 0.0 for r in data)
+    return _ratio(numerator, denominator)
 
 
 def calculate_sdo_revol_bmx_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: saldo total revolvente Banamex abierto.
 
-    SUPUESTO SQL: SUM(saldo_total) WHERE abierta AND cred_revol AND otorgante='BNX'.
+    Equivalente SQL: SUM(saldo_total) WHERE abierta AND cred_revol AND otorgante='BNX'.
     """
-    return _sum(rows, "saldo_total", lambda r: r["abierta"] == 1 and r["cred_revol"] == 1 and r["otorgante"] == "BNX")
+    return _sum(
+        rows, "saldo_total", lambda r: r["abierta"] == 1 and r["cred_revol"] == 1,
+        population=lambda r: r["otorgante"] == "BNX",
+    )
 
 
 def calculate_meanmaxmop9m_t(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: media del MOP máximo a 9 meses.
 
-    SUPUESTO SQL: MEAN(maxmop9m) sobre todos los créditos, ignorando faltantes.
+    Equivalente SQL: MEAN(maxmop9m) sobre todos los créditos, ignorando faltantes.
     """
     return _mean(rows, "maxmop9m")
 
@@ -149,17 +175,20 @@ def calculate_meanmaxmop9m_t(rows: List[Row]) -> float:
 def calculate_cuentas_lp_c(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: número de cuentas cerradas de largo plazo.
 
-    SUPUESTO SQL: COUNT(*) WHERE term > 365 AND abierta = 0.
+    Equivalente SQL: COUNT(*) WHERE term > 365 AND abierta = 0.
     """
-    return float(sum(r["flag_lp"] == 1 and r["abierta"] == 0 for r in prepare_dnb_rows(rows)))
+    return _sum(rows, "flag_lp", lambda r: r["abierta"] == 0)
 
 
 def calculate_sdo_amort_bmx_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: saldo simple/amortizable Banamex abierto.
 
-    SUPUESTO SQL: SUM(saldo_total) WHERE abierta AND cred_simp AND otorgante='BNX'.
+    Equivalente SQL: SUM(saldo_total) WHERE abierta AND cred_simp AND otorgante='BNX'.
     """
-    return _sum(rows, "saldo_total", lambda r: r["abierta"] == 1 and r["cred_simp"] == 1 and r["otorgante"] == "BNX")
+    return _sum(
+        rows, "saldo_total", lambda r: r["abierta"] == 1 and r["cred_simp"] == 1,
+        population=lambda r: r["otorgante"] == "BNX",
+    )
 
 
 def calculate_meanmaxmop6m_t(rows: List[Row]) -> float:
@@ -180,7 +209,7 @@ def calculate_meanmaxmop3m_t(rows: List[Row]) -> float:
 def calculate_tctasabiertasu18m(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: total de aperturas de hasta 18 meses.
 
-    SUPUESTO SQL: SUM(id_abiertas_18m); exige 0 < meses_apert <= 18.
+    Equivalente SQL: SUM(id_abiertas_18m); exige 0 < meses_apert <= 18.
     """
     return _sum(rows, "id_abiertas_18m")
 
@@ -188,8 +217,8 @@ def calculate_tctasabiertasu18m(rows: List[Row]) -> float:
 def calculate_pct_util_rev_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: utilización revolvente de cuentas abiertas.
 
-    SUPUESTO SQL: SUM(saldo_total) / SUM(cr_lim) WHERE abierta AND cred_revol.
-    Es ratio de sumas; no debe sustituirse por MEAN(saldo_total / cr_lim).
+    Equivalente SQL: SUM(saldo_total) / SUM(init_bal) WHERE abierta AND cred_revol.
+    Es ratio de sumas truncado a cuatro decimales; no es una media de ratios.
     """
     return _utilisation(rows, lambda r: r["abierta"] == 1 and r["cred_revol"] == 1)
 
@@ -202,9 +231,12 @@ def calculate_maxmaxmop9m_bco(rows: List[Row]) -> float:
 def calculate_pct_util_rev_bco_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: utilización revolvente bancaria abierta.
 
-    SUPUESTO SQL: SUM(saldo_total) / SUM(cr_lim) de abiertos revolventes BCO.
+    Equivalente SQL: SUM(saldo_total) / SUM(init_bal) de abiertos revolventes BCO.
     """
-    return _utilisation(rows, lambda r: r["abierta"] == 1 and r["cred_revol"] == 1 and r["otorgante"] == "BCO")
+    return _utilisation(
+        rows, lambda r: r["abierta"] == 1 and r["cred_revol"] == 1,
+        population=lambda r: r["otorgante"] == "BCO",
+    )
 
 
 def calculate_meanmaxmop12m_t(rows: List[Row]) -> float:
@@ -220,9 +252,12 @@ def calculate_maxmaxmop12m_bco(rows: List[Row]) -> float:
 def calculate_init_bal_revol_finan_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: saldo inicial revolvente FINAN abierto.
 
-    Requiere ``init_bal`` cuyo origen productivo no está confirmado.
+    ``init_bal`` es una columna directa del layout de la consulta DnB.
     """
-    return _sum(rows, "init_bal", lambda r: r["abierta"] == 1 and r["cred_revol"] == 1 and r["otorgante"] == "FINAN")
+    return _sum(
+        rows, "init_bal", lambda r: r["abierta"] == 1 and r["cred_revol"] == 1,
+        population=lambda r: r["otorgante"] == "FINAN",
+    )
 
 
 def calculate_meanmaxmop9m_a(rows: List[Row]) -> float:
@@ -247,7 +282,7 @@ def calculate_maxmaxmop6m_bco(rows: List[Row]) -> float:
 
 def calculate_cuentas_lp_t(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: COUNT(*) de cuentas con plazo mayor a 365 días."""
-    return float(sum(r["flag_lp"] == 1 for r in prepare_dnb_rows(rows)))
+    return _sum(rows, "flag_lp")
 
 
 def calculate_maxmesesapert_bco(rows: List[Row]) -> float:
@@ -268,29 +303,39 @@ def calculate_sdo_ven_a(rows: List[Row]) -> float:
 def calculate_init_bal_bmx_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: SUM(init_bal) de cuentas Banamex abiertas.
 
-    Requiere ``init_bal`` cuyo origen productivo no está confirmado.
+    ``init_bal`` es una columna directa del layout de la consulta DnB.
     """
-    return _sum(rows, "init_bal", lambda r: r["abierta"] == 1 and r["otorgante"] == "BNX")
+    return _sum(
+        rows, "init_bal", lambda r: r["abierta"] == 1,
+        population=lambda r: r["otorgante"] == "BNX",
+    )
 
 
 def calculate_sdo_total_bmx_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: SUM(saldo_total) de cuentas Banamex abiertas."""
-    return _sum(rows, "saldo_total", lambda r: r["abierta"] == 1 and r["otorgante"] == "BNX")
+    return _sum(
+        rows, "saldo_total", lambda r: r["abierta"] == 1,
+        population=lambda r: r["otorgante"] == "BNX",
+    )
 
 
 def calculate_pct_util_rev_finan_a(rows: List[Row]) -> float:
     """Entrada: créditos DnB; salida: utilización revolvente FINAN abierta.
 
-    SUPUESTO SQL: SUM(saldo_total) / SUM(cr_lim) de abiertos revolventes FINAN.
+    Equivalente SQL: SUM(saldo_total) / SUM(init_bal) de abiertos revolventes FINAN.
     """
-    return _utilisation(rows, lambda r: r["abierta"] == 1 and r["cred_revol"] == 1 and r["otorgante"] == "FINAN")
+    return _utilisation(
+        rows, lambda r: r["abierta"] == 1 and r["cred_revol"] == 1,
+        population=lambda r: r["otorgante"] == "FINAN",
+    )
 
 
 def calculate_all(rows: List[Row]) -> dict[str, float]:
     """Entrada: créditos DnB crudos de una solicitud; salida: sus 26 variables.
 
     Devuelve ``{nombre_variable: float}``. Prepara una sola vez las filas; los
-    faltantes se devuelven como ``math.nan``. Las agregaciones son supuestos.
+    faltantes se devuelven como ``math.nan`` y los ratios sin denominador válido
+    como ``-99999``. Las agregaciones reproducen las macros de ``04_dnb_vars.sas``.
     """
     prepared = prepare_dnb_rows(rows)
     return {name: globals()[f"calculate_{name}"](prepared) for name in (

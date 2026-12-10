@@ -1,0 +1,34 @@
+hola qué tal,
+
+para las variables de consultas de PFAES el código se encuentra en el programa "IQ_PFAES" dentro del proyecto Variables_TL_PFAES_clean.
+El filtro CONMIUK se crea a partir de la tabla CI_S.INT_IBC_IQ_PYME con TYP_CON In ("MI", "UK")
+
+Meses_Consulta = Intck("Month", DT_RQST_BUR, MIS_DATE);
+
+Dias_Consulta = Intck("Days", DT_RQST_BUR, MIS_DATE);
+
+Sum(Case When Not Missing(Meses_Consulta) And Meses_Consulta Gt 3 And Meses_Consulta Le 9 Then 1 Else 0 End) As No_ConsDe4a9m Length = 4,
+
+Sum(Case When Not Missing(Dias_Consulta) And Dias_Consulta Le 91 And TYP_CON In ("MI", "UK")
+Then 1 Else 0 End) As No_Consult91d_CONMIUK Length = 4,
+
+Sum(Case When Not Missing(Dias_Consulta) And Dias_Consulta Le 181 And TYP_CON In ("MI", "UK")
+Then 1 Else 0 End) As No_Consult181d_CONMIUK Length = 4
+
+la fecha de corte que utilizamos es MIS_DATE, y en los casos en los que se utiliza intck para las diferencias entre fechas considero que debería replicarse la forma de cálculo que hace sas para que tengamos los mismos resultados, que sería contar los cambios de mes calendario entre ambas fechas, independientemente del día.
+
+Agrego mis respuestas en rojo
+
+DnB
+
+SQL o DATA STEP de las 26 agregaciones finales. No se compartió el paso que transforma IBC_CR_PREP en las variables de salida. Se compartió en el código Buro DNB Prep dentro del mismo proyecto ego.
+
+Creación activa de DATA_OUT. Existe la asignación del nombre de salida, pero no una etapa activa que construya esa tabla con las variables finales. Esta data resulta en el código DNB Vars en donde se cruza el universo pivote con todas las tablas intermedias de agregaciones.
+
+Origen y nombre productivo de INIT_BAL y CR_LIM. No aparecen en la preparación entregada. Estos campos vienen directo en el layout de la consulta del reporte de crédito de DnB, es decir, es un campo ya existente en la tabla INT_IBC_CR_PYME_TXN_D
+
+Semántica de sufijos y filtros. Hay que confirmar _a = abiertas, _t = todas, _c = cerradas, y los filtros BNX/BCO/FINAN, revolvente y amortizable/simple. La nomenclatura de _a, _t y _c es correcta. Sobre los filtros que se aplican es por tipo de otorgante (campo existente en el layout de la consulta) o si es revolvente o amortizable/simple son flags creados dentro de la lógica del código Buro DNB Prep
+
+Definición de ratios y denominadores. SUM(saldo_total) / SUM(CR_LIM) y SUM(saldo_ven) / SUM(saldo_total). Debe confirmarse que no sean medias de ratios por crédito, promedios ponderados con otra población, ni ratios con códigos especiales. También deben definirse los casos de denominador cero o faltante. Esta diferenciación la puedes ver en el group by que existe dentro de cada create table y cada proc sql del código DNB Vars. En caso de tener algún filtro se considerará la expresión WHERE, en caso contrario se consideran todos los créditos reportados en la consulta. En caso de tener un denominador cero o faltante, el resultado de la variable será un missing que será imputado como un -99999.
+
+Población de cada agregado. Confirmar tratamiento de créditos sin categoría, faltantes, duplicados y registros sin historial, además de los límites exactos de las ventanas temporales. No hay una condición de ventana temporal si no hay algún filtro utilizado en sentencias CASE WHEN o WHERE, en caso de existir se tiene que validar la creación de la bandera/variable condicionante en el código Buro DNB Prep. La información que se utiliza es el último reporte de crédito consultado a D&B, no existe un historial de consultados reciclado.

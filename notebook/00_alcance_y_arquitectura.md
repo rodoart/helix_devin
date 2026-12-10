@@ -8,14 +8,14 @@ Este directorio documenta la transformación de insumos a variables del ensemble
 
 `model_var_reference` contiene 82 variables online. La documentación cubre las **68 marcadas como SAS** y las **14 marcadas como Datapull**:
 
-| Componente | Variables SAS | Con SQL final entregado | Fórmula SAS ausente/inferida | Datapull documentadas |
+| Componente | Variables SAS | Con regla final entregada | Fórmula SAS ausente/inferida | Datapull documentadas |
 |---|---:|---:|---:|---:|
-| DnB | 26 | 0 agregaciones; sí preparación | 26 agregaciones | 0 |
-| PFAEs | 16 | 13 TL | 3 consultas IQ | 10 |
+| DnB | 26 | 26 | 0 | 0 |
+| PFAEs | 16 | 13 TL + 3 IQ | 0 | 10 |
 | Accionistas | 26 | 23 TL | 3 TL | 4 |
-| **Total** | **68** | **36 finales + preparación** | **32 finales** | **14** |
+| **Total** | **68** | **65 finales** | **3 finales** | **14** |
 
-Las funciones SAS inferidas están identificadas con `SUPUESTO` en su docstring. `api_reference` contiene 68 funciones explicativas SAS y 14 funciones Datapull TL, identificadas en módulos `datapull_*` y documentadas en `07_datapull_online.md`. Nada de ello es una afirmación de equivalencia con el modelo productivo.
+Las tres funciones SAS inferidas de Accionistas están identificadas con `SUPUESTO` en su docstring. `api_reference` contiene 68 funciones explicativas SAS y 14 funciones Datapull TL, identificadas en módulos `datapull_*` y documentadas en `07_datapull_online.md`. La transcripción y las salidas sintéticas todavía deben validarse contra los archivos originales y resultados productivos.
 
 ## Documentos
 
@@ -24,7 +24,7 @@ Las funciones SAS inferidas están identificadas con `SUPUESTO` en su docstring.
 - `03_accionistas.md`: accionistas, preparación ampliada y variables finales.
 - `04_contrato_api_y_riesgos.md`: recomendaciones para una implementación online.
 - `05_datos_y_ejecucion.md`: CSV sintéticos, ejecución, pruebas y estructura del código Python.
-- `06_faltantes_pfae_dnb.md`: artefactos y reglas aún necesarios para validar DnB y PFAEs.
+- `06_faltantes_pfae_dnb.md`: resolución de las dudas DnB/PFAEs y validaciones todavía necesarias.
 - `07_datapull_online.md`: 14 variables Datapull, pipelines Python/PySpark, entradas/salidas y riesgos online.
 
 ## Código de referencia

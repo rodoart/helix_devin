@@ -19,6 +19,7 @@ Los pasos numerados están en `datapull/sas_codes_text/pfaes/variables_tl_pfaes_
 | `04_fix...cat.sas` | Macro | `SQLRatio` para SQL |
 | `05_fix...macro_features.sas` | `_TLPREP_` | `VARS_TL`, agrupado `ID_REF,ID_SEQ` |
 | `06_fix...union.sas` | `RDM.KAIZEN_TTD_FINAL_VF1`, pivote, `VARS_TL` | `KAIZEN_VARS_TL_PFAE_TU_CC_TTD` |
+| `iq_pfaes.sas` | Pivote `IQ=1`, `CI_S.INT_IBC_IQ_PYME` | `KAIZEN_VARS_IQ_PFAE`, luego unión con TTD |
 
 `07_tl.txt` identifica TL como TransUnion + Círculo de Crédito. El comentario de salida reporta 18,259 filas y 20 columnas para el universo histórico; una solicitud online debe producir una fila por llave.
 
@@ -30,6 +31,7 @@ Los pasos numerados están en `datapull/sas_codes_text/pfaes/variables_tl_pfaes_
 - Filtro de universo `TL=1`; filtro de crédito `TYP in ('0','1')`.
 - `LAMBDA=0.05`; 24 posiciones de historial; umbral de alta utilización no aparece en PFAEs.
 - Redondeo de tipos de cambio a `0.00001` y agregación al primer día del mes.
+- IQ: universo `IQ=1`, `TYP_CON IN ('MI','UK')`, cortes de 91/181 días y >3/<=9 meses calendario.
 
 ## Moneda
 
@@ -66,15 +68,21 @@ Se calcula promedio mensual por separado para USD y UDI, excluyendo valores falt
 
 Las 13 funciones equivalentes están en `api_reference/pfae.py`; reciben créditos y, opcionalmente, la tabla de moneda.
 
-## Variables IQ sin regla SAS entregada
+## Variables IQ confirmadas en `iq_pfaes.sas`
 
-Las siguientes aparecen como SAS/IQ en `model_var_reference`, pero no existe su fuente en los archivos compartidos:
+La pivote `RFT.KAIZEN_PFAE_INTL_KEYS` se filtra con `IQ=1` y se deduplica por `ID_REF,ID_SEQ_HIST`. Después se hace left join a `CI_S.INT_IBC_IQ_PYME` por `ID_REF` y `ID_SEQ_HIST=ID_SEQ`. La fecha de cada evento es `DT_RQST_BUR` y el corte es `MIS_DATE`.
 
-- `No_Consult91d_CONMIUK`: Python supone conteo de consultas CONMIUK de 0 a 91 días, inclusive.
-- `No_ConsDe4a9m`: supone conteo de 4 a 9 meses, inclusive.
-- `No_Consult181d_CONMIUK`: supone conteo de 0 a 181 días, inclusive.
+| Variable | Regla por fila antes de SUM |
+|---|---|
+| `No_Consult91d_CONMIUK` | `Dias_Consulta <= 91` y `TYP_CON IN ('MI','UK')` |
+| `No_ConsDe4a9m` | `Meses_Consulta > 3` y `<= 9`; no filtra `TYP_CON` |
+| `No_Consult181d_CONMIUK` | `Dias_Consulta <= 181` y `TYP_CON IN ('MI','UK')` |
 
-Se debe confirmar tabla, fecha de corte, inclusión de extremos, filtro CONMIUK y si se cuentan eventos o folios distintos. La implementación recibe `rows_3`, separada de TL, y no deduplica.
+`Dias_Consulta=INTCK('Days',DT_RQST_BUR,MIS_DATE)`. No hay condición `>=0`, por lo que una fecha posterior al corte produce antigüedad negativa y también cuenta en 91/181. `Meses_Consulta=INTCK('Month',...)` cuenta cambios de mes calendario, independientemente del día. Fechas faltantes no cuentan.
+
+La salida se agrupa por `LLAVE_SISTEMA,ID_REF,ID_SEQ` y cuenta filas, no folios distintos. Solo se deduplica la pivote antes del join; no se deduplican consultas. Python recibe esta tabla como `rows_3`, separada de TL, y aplica internamente `TYP_CON` cuando corresponde.
+
+El SAS incluye una validación contra `RFT.KAIZEN_VARS_IQ_PFAE` y después une las variables con la TTD. Para API se necesita una instantánea consistente de consultas y un `MIS_DATE` explícito; agregar una cota inferior o deduplicar folios sería una diferencia funcional.
 
 ## Salida y unión final
 

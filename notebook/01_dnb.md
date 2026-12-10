@@ -5,6 +5,8 @@
 - `datapull/sas_codes_text/dnb/variables_dnb_cr_online/01_parametros.sas`
 - `02_folios_dnb.sas`
 - `03_bureau_prep_dnd.sas` (el nombre `dnd` se conserva de la estructura entregada)
+- `04_dnb_vars.sas`
+- `respuestas.txt`, en la raíz del proyecto
 - `datapull/sas_codes_text/dnb/quant_splits_dict_dnb.json`
 - `model_var_reference/dnb_componente.csv`
 
@@ -17,15 +19,22 @@
 | Folios | Pivote con `ID_REF` no vacío | `FOLIOS_IBC_FINAL`; duplicados en `FOLIOS_IBC_DUP` |
 | Extracción | `P_MX_CB_EDM_V_C.INT_IBC_CR_PYME_TXN_D` + folios | `WORK.INT_IBC_CR_PYME_TXN_D` |
 | Preparación | Créditos extraídos; `HIST` renombrado `PYMTS_HIST` | `WORK.IBC_CR_PREP` |
-| Persistencia prevista | Tabla de variables | `CFCQ.VARS_DB_CR_KAIZEN_DEP`; comentada una copia a `RDM.VARS_DB_CR_KAIZEN` |
+| Agregación total | `IBC_CR_PREP` | `VARS_CR_TOTAL`, una fila por `ID_REF,ID_SEQ` |
+| Agregación por otorgante | `IBC_CR_PREP`, filtrado BNX/BCO/FINAN | `VARS_CR_BNX`, `VARS_CR_BCO`, `VARS_CR_FINAN` |
+| Unión | Pivote y cuatro tablas de variables | `DATA_OUT=CFCQ.VARS_DB_CR_KAIZEN_DEP` |
+| Persistencia alternativa | Tabla de variables | Copia comentada a `RDM.VARS_DB_CR_KAIZEN` |
 
 La extracción es inner join por `ID_REF,ID_SEQ`. El sort elimina llaves repetidas de la pivote, no créditos repetidos del buró. Un comentario histórico menciona 1,600,437 filas y 47 columnas, pero no es un contrato actual.
 
-**Vacío de origen:** no se entregó el paso que convierte `IBC_CR_PREP` en las 26 variables finales ni tampoco una creación activa de `DATA_OUT`. Tampoco aparecen `INIT_BAL` ni `CR_LIM` en la preparación. Las funciones finales de `api_reference/dnb.py` son, por tanto, interpretaciones documentadas, no equivalencia certificada.
+`04_dnb_vars.sas` sí contiene la agregación final y el merge que crea `DATA_OUT`. `respuestas.txt` confirma que `INIT_BAL` y `CR_LIM` ya existen en el layout `INT_IBC_CR_PYME_TXN_D`; no necesitan derivarse en el prep. Las funciones de `api_reference/dnb.py` siguen esas reglas, aunque la equivalencia productiva aún requiere una reconciliación con salidas SAS.
 
 ## Parámetros y configuración hardcodeada
 
 - `LAMBDA=0.05`, declarado pero no utilizado en el SAS DnB entregado.
+- Ventanas MOP totales 3/6/9/12 meses y por otorgante 6/9/12; NOATR abierto a 6 meses.
+- Aperturas a 12/18 meses, plazo largo >365 días y otorgantes BNX/BCO/FINAN.
+- Ratios DnB truncados con `INT(ratio*10000)/10000`; denominador revolvente `INIT_BAL`.
+- Imputación `-99999` para denominador cero/faltante indicada en `respuestas.txt`; la etapa física de imputación no aparece en `04_dnb_vars.sas`.
 - `PIVOTE=RDM.KAIZEN_TTD_KEYS`.
 - `DATA_OUT=CFCQ.VARS_DB_CR_KAIZEN_DEP`.
 - Hive: host `bigdataplatform-gcg-prod.lac.nsroot.net`, puerto 10000, SSL, principal Kerberos, `HDFS_TEMPDIR=/user/cc48846/`, `DBMAX_TEXT=200`, `sub_char=QUESTIONMARK`.
@@ -46,9 +55,20 @@ La extracción es inner join por `ID_REF,ID_SEQ`. El sort elimina llaves repetid
 9. **MOP:** caracteres `0` ⇒ 0; `M`, `-`, vacío, `D`, `X`, `U` ⇒ faltante; otros se castean numéricamente. `N_ATR=1` solo cuando MOP >1.
 10. **Ventanas MOP:** máximos a 3/6/9/12/18 y atrasos a 3/6/18. Si faltan ventanas largas y existe la de 3, se propagan valores según el SAS.
 
-## Catálogo de variables finales (todas con fórmula pendiente de confirmar)
+## Agregación final confirmada en `04`
 
-Interpretación usada en Python: `_a` = abiertas, `_t` = todas, `_c` = cerradas; `BNX`, `BCO`, `FINAN` filtran otorgante; revolvente/simple usan las listas anteriores.
+1. `CALCULA_VARS_TOTAL` agrupa todos los créditos por `ID_REF,ID_SEQ`; calcula máximos/medias MOP, NOATR, aperturas, cuentas de largo plazo, saldos y ratios.
+2. Los `CASE ... ELSE 0` hacen que una población existente sin cuentas elegibles produzca suma cero. Los `MAX`/`MEAN` ignoran faltantes.
+3. `CALCULA_VARS_SEGMENT` repite agregados con `WHERE OTORGANTE IN (...)` para BNX, BCO y FINAN. Si no existe el segmento no genera fila; el merge posterior deja sus variables faltantes.
+4. `PCT_TOTSDO_VEN_A=SUM(SALDO_VEN abierto)/SUM(SALDO_TOTAL abierto)`. Los tres ratios revolventes usan `SUM(SALDO_TOTAL)/SUM(INIT_BAL)` en la población correspondiente.
+5. Todos los ratios se truncan a cuatro decimales. Según `respuestas.txt`, denominador cero/faltante termina imputado como `-99999`.
+6. El merge por `ID_REF,ID_SEQ` conserva de la pivote `LLAVE_SISTEMA`, `NUM_SOLICITUD`, `ID_REF` e `ID_SEQ`, y agrega las cuatro tablas de variables. Después ordena por `NUM_SOLICITUD`.
+
+**Discrepancia de fuente:** el texto de `respuestas.txt` escribe `SUM(saldo_total)/SUM(CR_LIM)`, pero las expresiones visibles de `04_dnb_vars.sas` usan `INIT_BAL` en los tres ratios. Python sigue el SAS y deja constancia aquí; debe confirmarse al validar con producción.
+
+## Catálogo de variables finales confirmadas
+
+Los sufijos `_a`, `_t` y `_c` significan abiertas, todas y cerradas; `BNX`, `BCO`, `FINAN` filtran otorgante; revolvente/simple usan las listas anteriores.
 
 | Variable | Interpretación implementada |
 |---|---|
@@ -60,7 +80,7 @@ Interpretación usada en Python: `_a` = abiertas, `_t` = todas, `_c` = cerradas;
 | `meanmaxmop6m_t` | media `MAXMOP6M`, todas |
 | `meanmaxmop3m_a` / `_t` | media `MAXMOP3M`, abiertas / todas |
 | `tctasabiertasu18m` | suma indicador apertura 18 meses |
-| `pct_util_rev_a` | saldo revolvente abierto / `CR_LIM` revolvente abierto |
+| `pct_util_rev_a` | saldo revolvente abierto / `INIT_BAL` revolvente abierto |
 | `maxmaxmop9m_bco` | máximo `MAXMOP9M`, BCO |
 | `pct_util_rev_bco_a` | ratio anterior restringido a BCO |
 | `meanmaxmop12m_t` | media `MAXMOP12M`, todas |
@@ -80,8 +100,9 @@ Interpretación usada en Python: `_a` = abiertas, `_t` = todas, `_c` = cerradas;
 
 ## Sugerencias para API
 
-- Solicitar el SQL faltante antes de congelar el contrato.
-- Confirmar nombres/origen de saldo inicial y línea; evitar usar `AMT_MAX_CR` de TL como sustituto implícito.
-- Resolver si ratios DnB usan promedio de ratios por crédito o ratio de sumas; Python implementa ratio de sumas.
+- Validar con SAS el denominador `INIT_BAL` frente a la mención `CR_LIM` de `respuestas.txt`; no usar `AMT_MAX_CR` de TL como sustituto.
+- Mantener ratios de sumas, truncamiento a cuatro decimales e imputación `-99999`; no sustituirlos por medias de ratios ni redondeo.
+- Consultar una sola vez el último reporte DnB de la solicitud; no reciclar historiales de consultas.
 - Evitar convertir categorías no reconocidas a BNX/BCO por defecto.
+- Comparar insumos, `IBC_CR_PREP` y las 26 salidas contra un caso de oro por `ID_REF,ID_SEQ`.
 - `PROC SQL` de `VALID_FOLIOS` termina con `RUN` en vez de `QUIT`; revisar el archivo original antes de automatizarlo.

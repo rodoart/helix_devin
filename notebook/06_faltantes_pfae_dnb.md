@@ -1,57 +1,50 @@
-# Faltantes específicos de DnB y PFAEs
+# Resolución de dudas de DnB y PFAEs
 
 ## Propósito y alcance
 
-Este documento separa lo que sí puede rastrearse en el SAS entregado de lo que todavía debe proporcionar o confirmar el equipo dueño del modelo. Las funciones de `api_reference/` sirven como pseudocódigo ejecutable para el equipo de API; **no certifican equivalencia con el modelo productivo** cuando una regla está marcada como supuesto.
+Las fotos incorporadas posteriormente añadieron `04_dnb_vars.sas`, `iq_pfaes.sas` y `respuestas.txt`. Con ese material ya no faltan las agregaciones finales de las 26 variables DnB ni las tres reglas IQ de PFAEs. Las funciones de `api_reference/` se actualizaron para seguir esas fuentes.
 
-Quedan fuera de este documento las variables cuyo proceso es `Datapull` en `model_var_reference/`: se tratarán posteriormente con PySpark. Tampoco se incluyen Débito/Crédito batch, los artefactos entrenados ni el ensamble final.
+Esto no certifica equivalencia productiva: los SAS proceden de transcripción visual y los CSV son sintéticos. Se requiere comparar entradas y salidas con una ejecución real de SAS. Las variables Datapull se documentan aparte en `07_datapull_online.md`; Débito/Crédito batch, artefactos entrenados y ensamble quedan fuera de alcance.
 
-## DnB
+## DnB: dudas resueltas
 
-### Material disponible
+| Duda anterior | Resolución |
+|---|---|
+| Agregaciones desde `IBC_CR_PREP` | `04_dnb_vars.sas` contiene `CALCULA_VARS_TOTAL` y `CALCULA_VARS_SEGMENT` |
+| Creación de `DATA_OUT` | El archivo termina con merge de pivote, total, BNX, BCO y FINAN por `ID_REF,ID_SEQ` |
+| Origen de `INIT_BAL` y `CR_LIM` | `respuestas.txt` confirma que vienen directamente en `INT_IBC_CR_PYME_TXN_D` |
+| Sufijos y filtros | `_a` abiertas, `_t` todas, `_c` cerradas; BNX/BCO/FINAN y flags del prep confirmados |
+| Fórmula de ratios | Ratios de sumas, truncados a cuatro decimales; vencido usa saldo vencido/saldo total |
+| Población | GROUP BY por solicitud y `WHERE OTORGANTE` para segmentos; CASE/WHERE definen los subconjuntos |
+| Historial consultado | Se usa el último reporte consultado a DnB, no un historial reciclado |
 
-- Extracción de créditos y preparación por crédito hasta `WORK.IBC_CR_PREP`.
-- Reglas de fechas, apertura, antigüedad, saldos, plazo, otorgante, tipo de crédito e historial MOP.
-- Nombres de las 26 variables SAS en `model_var_reference/dnb_componente.csv`.
+`respuestas.txt` también indica que denominador cero o faltante produce missing que después se imputa `-99999`. Las funciones DnB aplican esa regla a los ratios. La imputación física no aparece en las 116 líneas transcritas de `04_dnb_vars.sas`, por lo que todavía debe ubicarse en el flujo productivo.
 
-### Faltantes que bloquean una equivalencia completa
+### Discrepancia que debe validarse
 
-1. **SQL o DATA STEP de las 26 agregaciones finales.** No se compartió el paso que transforma `IBC_CR_PREP` en las variables de salida. En consecuencia, las 26 funciones de `api_reference/dnb.py` son interpretaciones.
-2. **Creación activa de `DATA_OUT`.** Existe la asignación del nombre de salida, pero no una etapa activa que construya esa tabla con las variables finales.
-3. **Origen y nombre productivo de `INIT_BAL` y `CR_LIM`.** No aparecen en la preparación entregada. El código Python los recibe como columnas de entrada para poder ilustrar las fórmulas; no afirma que esos sean sus nombres reales.
-4. **Semántica de sufijos y filtros.** Hay que confirmar `_a` = abiertas, `_t` = todas, `_c` = cerradas, y los filtros BNX/BCO/FINAN, revolvente y amortizable/simple.
-5. **Definición de ratios y denominadores.** Python implementa `SUM(saldo_total) / SUM(CR_LIM)` y `SUM(saldo_ven) / SUM(saldo_total)`. Debe confirmarse que no sean medias de ratios por crédito, promedios ponderados con otra población, ni ratios con códigos especiales. También deben definirse los casos de denominador cero o faltante.
-6. **Población de cada agregado.** Confirmar tratamiento de créditos sin categoría, faltantes, duplicados y registros sin historial, además de los límites exactos de las ventanas temporales.
+El texto de `respuestas.txt` menciona `SUM(saldo_total)/SUM(CR_LIM)`, pero las tres expresiones revolventes visibles en `04_dnb_vars.sas` dividen entre `SUM(INIT_BAL)`. La implementación Python sigue el **código SAS**, no esa frase aislada. Esta diferencia debe resolverse con el archivo original y un caso de oro antes de congelar producción.
 
-### Qué se necesita para cerrar el pendiente
+## PFAEs: dudas IQ resueltas
 
-El código fuente que produce `DATA_OUT`, el esquema real de la tabla de entrada a esa etapa y un caso de reconciliación por `ID_REF,ID_SEQ`: insumos, `IBC_CR_PREP` y las 26 salidas calculadas por SAS. Hasta contar con ello, el fixture de pruebas solo protege la implementación Python de los supuestos actuales.
+La fuente es `CI_S.INT_IBC_IQ_PYME`, enlazada a una pivote `IQ=1` deduplicada por `ID_REF,ID_SEQ_HIST`. La fecha de consulta es `DT_RQST_BUR` y el corte `MIS_DATE`.
 
-## PFAEs
+- `No_Consult91d_CONMIUK`: cuenta filas con antigüedad `<=91` días y `TYP_CON IN ('MI','UK')`.
+- `No_Consult181d_CONMIUK`: misma regla con `<=181` días.
+- `No_ConsDe4a9m`: cuenta `INTCK MONTH >3 AND <=9`, sin filtro `TYP_CON`.
+- Los meses son cambios de mes calendario, independientemente del día.
+- No existe cota inferior de días: antigüedades negativas cuentan en 91/181.
+- No se deduplican folios de consulta; únicamente se deduplica la pivote antes del join.
 
-### Material disponible
+Por tanto, `rows_3` ya no se presupone filtrado a CONMIUK: las funciones de 91/181 aplican `typ_con` internamente y la de 4–9 meses deliberadamente no lo aplica.
 
-Las **13 variables TL sí tienen regla final** en `datapull/sas_codes_text/pfaes/variables_tl_pfaes_online/05_fix_tl_resp_tl_macro_features.sas`. También se dispone de la extracción, conversión de moneda, clasificación y preparación de historial. No faltan reglas finales para esas 13 variables.
+## Validaciones todavía necesarias
 
-### Faltantes: únicamente las tres variables IQ
+1. Contrastar las transcripciones `04_dnb_vars.sas` e `iq_pfaes.sas` con los archivos originales.
+2. Ejecutar un caso de oro por `ID_REF,ID_SEQ`: insumos, `IBC_CR_PREP` y 26 salidas DnB; insumos IQ y tres conteos PFAEs.
+3. Confirmar la discrepancia `INIT_BAL`/`CR_LIM` y la etapa de imputación `-99999`.
+4. Probar en SAS los límites 91/181 días, meses 4/9, fechas futuras/faltantes, duplicados y valores `TYP_CON` distintos de MI/UK.
+5. Mantener `MIS_DATE` y la instantánea de buró consistentes en una llamada online.
 
-| Variable | Supuesto temporal usado en Python | Información que falta |
-|---|---|---|
-| `No_Consult91d_CONMIUK` | Conteo de 0 a 91 días naturales, inclusive | Fuente, fecha de corte, filtro CONMIUK, extremos y deduplicación |
-| `No_ConsDe4a9m` | Conteo con antigüedad mensual de 4 a 9, inclusive | Definición exacta de meses, población, extremos y deduplicación |
-| `No_Consult181d_CONMIUK` | Conteo de 0 a 181 días naturales, inclusive | Fuente, fecha de corte, filtro CONMIUK, extremos y deduplicación |
+## Pendiente fuera de estas respuestas
 
-En concreto, se debe proporcionar o confirmar:
-
-- **Tabla y columnas fuente:** nombre productivo, columna de fecha de consulta y campo que identifica CONMIUK.
-- **Llave y grano:** relación con `ID_REF,ID_SEQ` y definición de qué constituye una consulta.
-- **Fecha de corte:** confirmar que sea `MIS_DATE`/`IQ_DATE` o la fecha YYYYMMDD contenida en `ID_REF`, y cómo tratar diferencias entre ellas.
-- **Ventanas:** confirmar días naturales frente a `INTCK`, inclusión de los días/meses extremos y tratamiento de fechas futuras o faltantes.
-- **Filtro CONMIUK:** valores admitidos y si debe aplicarse también a `No_ConsDe4a9m`.
-- **Deduplicación:** conteo de eventos o de `FOLIO_CONSULTA` distintos, y reglas para folios repetidos.
-
-El código actual presupone que `rows_3` ya contiene únicamente consultas CONMIUK de la solicitud. Cuenta filas, no folios distintos, y no filtra por la columna `FUENTE`. Estas decisiones son deliberadamente visibles en los docstrings para que no se trasladen a producción como hechos confirmados.
-
-### Qué se necesita para cerrar el pendiente
-
-El SQL/SAS de las tres variables IQ y un ejemplo fechado que cubra los límites 0/91/181 días y 4/9 meses, consultas repetidas, otra fuente distinta de CONMIUK y fechas faltantes. La salida esperada de los CSV sintéticos no sustituye esa validación.
+Estas fotos no aportan las agregaciones de tres variables SAS de **Accionistas**: `pctctasven_u13_24m_t`, `pctctas_pctmop1_6m_1006m` y `meannoatr12m_t`. Sus funciones siguen marcadas como `SUPUESTO` y no deben promoverse a producción sin su SQL o resultados de reconciliación. El detalle está en `03_accionistas.md`.

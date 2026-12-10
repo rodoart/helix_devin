@@ -17,15 +17,15 @@ y debe convertirse a ``null`` al producir JSON estricto. ``ratio_100`` devuelve
 proporciones entre 0 y 1 (no porcentajes de 0 a 100), truncadas a dos decimales,
 o códigos negativos especiales. No hay efectos laterales.
 
-Las tres variables IQ reciben otra tabla y sus reglas son SUPUESTOS pendientes
-de validación; véanse sus docstrings y ``notebook/06_faltantes_pfae_dnb.md``.
+Las tres variables IQ reciben otra tabla equivalente a ``CI_S.INT_IBC_IQ_PYME``
+y reproducen ``iq_pfaes.sas``. Sus campos y filtros se detallan en sus docstrings.
 """
 
 from __future__ import annotations
 
 from typing import List, Optional
 
-from .common import Row, as_date, months_between, normalise_rows, ratio_100, reference_date
+from .common import Row, as_date, months_between, normalise_rows, ratio_100, reference_date, s
 from .tl_common import average, maximum, prepare_tl_rows, total
 
 
@@ -120,53 +120,64 @@ def calculate_mean_del_ew_24m_trasunsbmx1(rows: List[Row], rows_2: Optional[List
     return average(_rows(rows, rows_2), "mean_del_ew_24m", lambda r: r["ctradesec"] == "SUNSBMX1")
 
 
-def _consultas(rows: List[Row], first_day: int, last_day: int) -> float:
-    """SUPUESTO IQ: cuenta consultas CONMIUK prefiltradas entre días inclusivos."""
+def _consulted_at(row: Row) -> object:
+    """Fecha canónica DT_RQST_BUR; los alias solo facilitan reutilizar ejemplos."""
+    return as_date(
+        row.get("dt_rqst_bur") or row.get("fecha_consulta")
+        or row.get("dt_cons") or row.get("dt_rpt")
+    )
+
+
+def _consultas_conmiuk(rows: List[Row], last_day: int) -> float:
+    """Equivalente SQL: SUM(dias <= límite AND TYP_CON IN ('MI','UK'))."""
     data = normalise_rows(rows)
     inquiry_date = reference_date(data)
     if inquiry_date is None:
         return 0.0
     count = 0
     for row in data:
-        consulted = as_date(row.get("fecha_consulta") or row.get("dt_cons") or row.get("dt_rpt"))
-        # SUPUESTO: ambos extremos incluidos y sin deduplicar folios; falta el SQL IQ.
-        if consulted and first_day <= (inquiry_date - consulted).days <= last_day:
+        consulted = _consulted_at(row)
+        # El SAS no tiene cota inferior: las antigüedades negativas también cuentan.
+        if consulted and (inquiry_date - consulted).days <= last_day and s(row.get("typ_con")) in {"MI", "UK"}:
             count += 1
     return float(count)
 
 
 def calculate_no_consult91d_conmiuk(rows: List[Row]) -> float:
-    """Entrada: consultas IQ CONMIUK de una solicitud; salida: conteo como float.
+    """Entrada: consultas IQ de una solicitud; salida: conteo CONMIUK como float.
 
-    Cada diccionario requiere ``id_ref``, ``id_seq``, ``fecha_consulta`` y
-    ``mis_date`` (o ``iq_date``). SUPUESTO no incluido en SAS: cuenta cada fila
-    entre 0 y 91 días naturales, inclusive. No filtra CONMIUK ni deduplica.
+    Cada diccionario requiere ``id_ref``, ``id_seq`` (o ``id_seq_hist``),
+    ``dt_rqst_bur``, ``mis_date`` y ``typ_con``. La llave ``id_ref`` empieza por
+    la fecha YYYYMMDD de llamada; el corte del cálculo es ``mis_date``. Cuenta
+    filas con antigüedad <=91 días y ``typ_con`` MI/UK, sin cota inferior ni
+    deduplicación. No se exige prefiltrar la tabla.
     """
-    return _consultas(rows, 0, 91)
+    return _consultas_conmiuk(rows, 91)
 
 
 def calculate_no_consult181d_conmiuk(rows: List[Row]) -> float:
-    """Entrada: consultas IQ CONMIUK de una solicitud; salida: conteo como float.
+    """Entrada: consultas IQ de una solicitud; salida: conteo CONMIUK como float.
 
-    Mismos campos de entrada que ``calculate_no_consult91d_conmiuk``. SUPUESTO:
-    cuenta filas entre 0 y 181 días naturales, inclusive, sin deduplicación.
+    Usa los mismos campos que ``calculate_no_consult91d_conmiuk`` y el límite
+    inclusivo de 181 días. También incluye antigüedades negativas y duplicados.
     """
-    return _consultas(rows, 0, 181)
+    return _consultas_conmiuk(rows, 181)
 
 
 def calculate_no_consde4a9m(rows: List[Row]) -> float:
-    """Entrada: consultas IQ CONMIUK de una solicitud; salida: conteo como float.
+    """Entrada: consultas IQ de una solicitud; salida: conteo mensual como float.
 
-    Mismos campos de entrada que las funciones anteriores. SUPUESTO: conserva
-    consultas con INTCK mensual de 4 a 9, inclusive; no usa días naturales ni
-    deduplica. La variable no filtra CONMIUK por sí misma.
+    Requiere ``dt_rqst_bur`` y ``mis_date`` además de la llave. Cuenta filas con
+    INTCK MONTH de 4 a 9, inclusive: cambios de mes calendario, sin considerar
+    el día. A diferencia de las otras dos variables, **no filtra TYP_CON** ni
+    deduplica. ``fecha_consulta``/``dt_cons``/``dt_rpt`` son alias de compatibilidad.
     """
     data = normalise_rows(rows)
     inquiry_date = reference_date(data)
     if inquiry_date is None:
         return 0.0
     return float(sum(
-        (months := months_between(as_date(row.get("fecha_consulta") or row.get("dt_cons") or row.get("dt_rpt")), inquiry_date)) is not None
+        (months := months_between(_consulted_at(row), inquiry_date)) is not None
         and 4 <= months <= 9
         for row in data
     ))
@@ -177,9 +188,9 @@ def calculate_all(rows: List[Row], rows_2: Optional[List[Row]] = None,
     """Entrada: TL, tipos de cambio y consultas IQ; salida: 16 variables PFAEs.
 
     ``rows`` contiene créditos de una solicitud, ``rows_2`` tipos de cambio y
-    ``rows_3`` consultas CONMIUK ya filtradas de esa misma solicitud. Devuelve
-    ``{nombre_variable: float}``: 13 reglas TL documentadas y tres supuestos IQ.
-    Los faltantes SAS se representan con ``math.nan``.
+    ``rows_3`` consultas IQ de esa misma solicitud, sin prefiltrar ``typ_con``.
+    Devuelve ``{nombre_variable: float}``: 13 reglas TL y tres reglas IQ
+    documentadas en SAS. Los faltantes SAS se representan con ``math.nan``.
     """
     data = _rows(rows, rows_2)
     output = {name: globals()[f"calculate_{name}"](data) for name in (

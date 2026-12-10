@@ -91,7 +91,7 @@ class ExampleOutputTests(unittest.TestCase):
         self.assert_component_output("dnb")
 
     def test_pfae_expected_output(self) -> None:
-        """Contrasta 13 salidas TL y los tres conteos IQ supuestos."""
+        """Contrasta 13 salidas TL y los tres conteos IQ confirmados en SAS."""
         self.assert_component_output("pfae")
 
     def test_accionistas_expected_output(self) -> None:
@@ -120,6 +120,35 @@ class ExampleOutputTests(unittest.TestCase):
         self.assertEqual(ratio_100(0.0, 0.0), -9999911.0)
         self.assertEqual(ratio_100(math.nan, math.nan), -9999900.0)
         self.assertEqual(ratio_100(1.0, 3.0), 0.33)
+
+    def test_dnb_ratios_use_init_bal_and_truncate(self) -> None:
+        """DnB trunca a cuatro decimales e imputa denominador cero con -99999."""
+        rows = [
+            {"_dnb_prepared": True, "abierta": 1.0, "cred_revol": 1.0,
+             "otorgante": "BNX", "saldo_total": 1.0, "saldo_ven": 0.0,
+             "init_bal": 3.0},
+            {"_dnb_prepared": True, "abierta": 1.0, "cred_revol": 0.0,
+             "otorgante": "BCO", "saldo_total": 5.0, "saldo_ven": 0.0,
+             "init_bal": 100.0},
+        ]
+        self.assertEqual(dnb.calculate_pct_util_rev_a(rows), 0.3333)
+        self.assertEqual(dnb.calculate_pct_util_rev_bco_a(rows), -99999.0)
+        self.assertTrue(math.isnan(dnb.calculate_pct_util_rev_finan_a(rows)))
+        self.assertEqual(dnb.calculate_sdo_revol_bmx_a(rows), 1.0)
+
+    def test_iq_filters_and_future_dates(self) -> None:
+        """IQ filtra MI/UK solo en días y admite antigüedades negativas."""
+        rows = [
+            {"id_ref": "202112317990049362", "id_seq": "73763953",
+             "mis_date": "2021-12-31", "dt_rqst_bur": "2022-01-01", "typ_con": "MI"},
+            {"id_ref": "202112317990049362", "id_seq": "73763953",
+             "mis_date": "2021-12-31", "dt_rqst_bur": "2021-12-01", "typ_con": "OT"},
+            {"id_ref": "202112317990049362", "id_seq": "73763953",
+             "mis_date": "2021-12-31", "dt_rqst_bur": "2021-08-31", "typ_con": "OT"},
+        ]
+        self.assertEqual(pfae.calculate_no_consult91d_conmiuk(rows), 1.0)
+        self.assertEqual(pfae.calculate_no_consult181d_conmiuk(rows), 1.0)
+        self.assertEqual(pfae.calculate_no_consde4a9m(rows), 1.0)
 
 
 if __name__ == "__main__":

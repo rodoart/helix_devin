@@ -184,3 +184,4 @@ def calculate_all(rows: List[Row]) -> dict[str, float]:
         "tdc_rev_max_rchp_2m": product_aggregate(context, "tdc_rev", "rchp_2m", "max"),
         "automovil_max_rch_1m_9c": product_aggregate(context, "automovil", "rch_1m_9c", "max"),
     }
+

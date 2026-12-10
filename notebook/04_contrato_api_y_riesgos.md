@@ -6,7 +6,7 @@
 - `id_seq`: entero o cadena sin transformación; ejemplo `73763953`. En PFAEs, `id_seq_hist` de la pivote corresponde a `id_seq` del buró.
 - `rows`: lista de créditos de una sola solicitud. No mezclar solicitudes en una llamada.
 - `rows_2`: tabla opcional de tipos de cambio con `fecha`, `tipo_usd`, `tipo_udi`.
-- `rows_3`: consultas IQ, solo necesarias para tres variables PFAEs.
+- `rows_3`: consultas IQ, solo necesarias para tres variables PFAEs; incluye `dt_rqst_bur`, `mis_date` y `typ_con` sin prefiltrar.
 
 Conviene separar el contrato externo estable de los nombres heredados de SAS. Una capa de adaptación debe validar campos obligatorios, tipos, fechas, duplicados y moneda antes de invocar estas funciones.
 
@@ -22,13 +22,15 @@ Conviene separar el contrato externo estable de los nombres heredados de SAS. Un
 8. **Divisores del historial.** Las medias DEL usan `SUM(valores no faltantes)/C`, donde `C` acumula valores estrictamente positivos hasta la ventana. No equivalen a la media SAS convencional. `C=0` produce faltante.
 9. **Utilización.** `MAXLINEA=max(AMT_MAX_CR,AMT_CR_LMT)` y `MAXSDO=max(AMT_CURR_REMN,AMT_OUT_DT_REMN)`. Si línea <= 1 y saldo > 1, la línea se sustituye por saldo.
 10. **MOP actual.** Accionistas elimina caracteres `U` y `R` antes de convertir a número. Definir validación para cadenas vacías o no numéricas.
+11. **Ratios DnB.** Son ratios de sumas truncados a cuatro decimales. El denominador revolvente del SAS es `INIT_BAL`; denominador cero/faltante se imputa `-99999` según `respuestas.txt`. No confundir con los códigos `SQLRatio` de TL.
+12. **Consultas IQ.** Los cortes 91/181 días solo tienen cota superior y filtran `TYP_CON=MI/UK`; la ventana 4–9 meses usa meses calendario y no filtra tipo. No deduplicar folios.
 
 ## Diferencias entre componentes que no deben unificarse
 
 - PFAEs filtra `TYP in ('0','1')`; accionistas no tiene ese filtro.
 - Ambos eliminan observaciones `AD`, `SC`, `FN`, `LS` y cancelaciones anteriores a apertura.
 - Accionistas calcula ventanas de apertura 6/9/12 meses y más métricas MOP/DEL que PFAEs.
-- Los sufijos DnB `_a`, `_t`, `_c` se interpretaron como abiertas, total y cerradas, pero el SQL que los confirma no fue compartido.
+- Los sufijos DnB `_a`, `_t`, `_c` significan abiertas, total y cerradas; `04_dnb_vars.sas` confirma sus filtros y poblaciones.
 
 ## Moneda
 
@@ -55,8 +57,7 @@ La fecha relevante es el reporte del crédito, no la fecha de llamada. Para baja
 
 ## Bloqueos funcionales pendientes
 
-1. Obtener las agregaciones DnB y las fuentes `INIT_BAL`/`CR_LIM`.
-2. Obtener las reglas IQ `No_Consult91d_CONMIUK`, `No_ConsDe4a9m`, `No_Consult181d_CONMIUK`, incluidos límites de días/meses y deduplicación.
-3. Confirmar `pctctasven_u13_24m_t`, `pctctas_pctmop1_6m_1006m` y `meannoatr12m_t`.
-4. Validar los SAS transcritos de imágenes contra los archivos originales.
-5. Las 14 variables Datapull TL tienen funciones explicativas en `api_reference/datapull_pfaes.py` y `api_reference/datapull_acc.py`, con entradas y baseline sintéticos. Falta validarlas contra salidas PySpark de oro. B2 está corregido en ambas fuentes y B1 en ACC; la revisión de la colecta completa dejó pendientes los nombres de importación y la carga de `parse_vars_types` descritos en `07_datapull_online.md`.
+1. Confirmar `pctctasven_u13_24m_t`, `pctctas_pctmop1_6m_1006m` y `meannoatr12m_t` de Accionistas.
+2. Validar los SAS transcritos de imágenes contra los archivos originales y reconciliar las salidas DnB/IQ con casos de oro.
+3. Resolver en validación la discrepancia documental `CR_LIM` (`respuestas.txt`) frente a `INIT_BAL` (`04_dnb_vars.sas`), y ubicar la etapa productiva que imputa `-99999`.
+4. Las 14 variables Datapull TL tienen funciones explicativas en `api_reference/datapull_pfaes.py` y `api_reference/datapull_acc.py`, con entradas y baseline sintéticos. Falta validarlas contra salidas PySpark de oro. B2 está corregido en ambas fuentes y B1 en ACC; la revisión de la colecta completa dejó pendientes los nombres de importación y la carga de `parse_vars_types` descritos en `07_datapull_online.md`.
