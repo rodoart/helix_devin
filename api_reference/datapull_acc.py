@@ -16,16 +16,20 @@ mayúsculas.
 Salida: cada ``calculate_*`` devuelve un ``float`` agregado por solicitud. Una
 categoría o historial ausente después del join final devuelve ``-3.0``; otros
 faltantes usan ``math.nan`` y deben convertirse a ``null`` en JSON estricto.
-El código es una guía explícita para API, no una certificación productiva.
+``total_rchp_2m`` se trunca hacia cero a tres decimales, como en la salida final
+``final_output_truncate``. El código es una guía para API, no una certificación
+productiva.
 """
 
 from __future__ import annotations
 
+import math
 from typing import List
 
 from .common import Row
 from .datapull_tl_common import (
     NO_HISTORY_VALUE,
+    PaymentContext,
     full_weighted,
     max_streak,
     prepare_application_rows,
@@ -42,6 +46,14 @@ def _sdo_moroso_cliente(rows: List[Row]) -> float:
 def _total_mx_streak_2m(full_vector: str | None) -> float:
     value = max_streak(full_vector, 2)
     return NO_HISTORY_VALUE if value is None else value
+
+
+def _total_rchp_2m(context: PaymentContext) -> float:
+    value = full_weighted(context, 2)
+    if value == NO_HISTORY_VALUE:
+        return value
+    # Equivale a df_truncate(..., ["total_rchp_2m"], 3): LongType trunca hacia cero.
+    return math.trunc(value * 1000) / 1000.0
 
 
 def calculate_total_mx_streak_2m(rows: List[Row]) -> float:
@@ -77,14 +89,16 @@ def calculate_personal_min_view(rows: List[Row]) -> float:
 
 
 def calculate_total_rchp_2m(rows: List[Row]) -> float:
-    """DATAPULL TL ACCIONISTAS: racha ponderada de MOP 2 del vector total.
+    """DATAPULL TL ACCIONISTAS: racha ponderada MOP 2 truncada a 3 decimales.
 
     Entrada: historiales y fechas de corte/reporte de una solicitud.
     Salida: pesos de la primera racha máxima de MOP 2 / suma de ``peso*MOP``;
-    no pasa por ``behavior``. Si el vector o denominador no existe, ``-3.0``.
+    después reproduce ``df_truncate`` con ``(valor*1000).cast(LongType())/1000``,
+    que trunca hacia cero y no redondea. No pasa por ``behavior``. Si el vector
+    o denominador no existe, devuelve ``-3.0`` sin aplicarle el truncamiento.
     """
     _, context = prepare_datapull(rows)
-    return full_weighted(context, 2)
+    return _total_rchp_2m(context)
 
 
 def calculate_all(rows: List[Row]) -> dict[str, float]:
@@ -98,5 +112,5 @@ def calculate_all(rows: List[Row]) -> dict[str, float]:
         "total_mx_streak_2m": _total_mx_streak_2m(context.full_vector),
         "sdo_moroso_cliente": _sdo_moroso_cliente(data),
         "personal_min_view": product_aggregate(context, "personal", "view", "min"),
-        "total_rchp_2m": full_weighted(context, 2),
+        "total_rchp_2m": _total_rchp_2m(context),
     }

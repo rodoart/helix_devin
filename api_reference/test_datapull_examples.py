@@ -114,8 +114,8 @@ class DatapullOutputTests(unittest.TestCase):
         self.assertEqual(datapull_pfaes.calculate_total_rmx_streak_4m(rows), 3 / 24)
         self.assertEqual(datapull_pfaes.calculate_total_rmx_streak_7m(rows), 3 / 24)
         self.assertEqual(datapull_pfaes.calculate_total_max_mop_full(rows), 7.0)
-        # La racha de doses concentra los pesos 24+23+22 de un denominador mayor.
-        self.assertEqual(datapull_acc.calculate_total_rchp_2m(rows), 69 / 735)
+        # La razón completa es 69/735; la salida final se trunca a tres decimales.
+        self.assertEqual(datapull_acc.calculate_total_rchp_2m(rows), 0.093)
 
     def test_alignment_fill_and_personal_view(self) -> None:
         """Dos meses Y y una X inicial producen 00112 y vista original 5."""
@@ -135,6 +135,7 @@ class DatapullOutputTests(unittest.TestCase):
     def test_missing_history_and_invalid_mop(self) -> None:
         """Sin historial se devuelve -3; un código desconocido se rechaza."""
         self.assertEqual(datapull_acc.calculate_total_mx_streak_2m([]), -3.0)
+        self.assertEqual(datapull_acc.calculate_total_rchp_2m([]), -3.0)
         self.assertEqual(datapull_pfaes.calculate_pfae_min_rchp_1m([]), -3.0)
         with self.assertRaisesRegex(ValueError, "Código MOP no soportado"):
             datapull_pfaes.calculate_total_max_mop_full([credit(pymts_hist="Z" + "0" * 23)])

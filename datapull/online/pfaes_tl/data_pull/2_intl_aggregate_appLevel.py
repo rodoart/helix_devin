@@ -101,14 +101,14 @@ dffinal = dffinal.toDF(*[c.lower() for c in dffinal.columns])
 dffinal.write.parquet(path_processed+"/final_output_full_all_var")
 ################################################################################
 
-# Truncar a 6 decimales
+# Truncar a 3 decimales
 #df_intl   = sqlContext.read.parquet(path_processed+"/final_output_full")
 df_intl   = sqlContext.read.parquet(path_processed+"/final_output_full_all_var")
 to_trunc  = ['antq_firstcred_y','pctg_open_microfinanciera','comunicaciones_max_rmx_streak_1m',
 'comunicaciones_max_rmx_streak_3m','lineacred_max_rmx_streak_1m','lineacred_max_rmx_streak_5m',
 'microfinanciera_max_rmx_streak_1m','pctg_pymt_microfinanciera','pctg_sdo_vig_personal','personal_min_rmx_streak_1m',
-'tdc_rev_max_rmx_streak_1m','tdc_rev_max_rmx_streak_2m','tdc_rev_max_rmx_streak_3m','total_rcho_1m','total_rcho_2m',
-'total_rcho_3m','total_rcho_5m','util_bienes_raices','util_comunicaciones','util_lineacred','util_nomina',
+'tdc_rev_max_rmx_streak_1m','tdc_rev_max_rmx_streak_2m','tdc_rev_max_rmx_streak_3m','total_rchp_1m','total_rchp_2m',
+'total_rchp_3m','total_rchp_5m','util_bienes_raices','util_comunicaciones','util_lineacred','util_nomina',
 'util_personal','util_tdc','util_tdc_rev']
 intl_trunc = pyh.df_truncate(df_intl,to_trunc,3)
 intl_trunc.write.mode("overwrite").parquet(path_processed+"/final_output_truncate")

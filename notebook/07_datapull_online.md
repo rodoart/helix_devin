@@ -77,7 +77,7 @@ El `select` visible exige además muchas columnas de cuenta, moneda, saldos por 
 | Faltantes | `-1` en varias agregaciones/ratios y `-3` en producto, total y arquitectura; no son intercambiables |
 | Periodo de make | `--year 202609`, fijo en `make_file.mk`, no derivado de `id_ref` |
 | Recursos Spark | Cola `root.cognitive` dentro de scripts; `make_file.mk` invoca `root.analyst2`. Executors, memoria, paralelismo y particiones están fijos |
-| Redondeo final | Se pretende truncar una lista de 23 columnas a 3 decimales; las 14 seleccionadas no figuran en esa lista |
+| Truncamiento final | `df_truncate` trunca hacia cero una lista de 23 columnas a 3 decimales. La lista usa `total_rchp_{1,2,3,5}m`; de las 14 seleccionadas, sólo `total_rchp_2m` de Accionistas queda afectada |
 
 `val_value` indexa directamente el diccionario para caracteres no numéricos. Un código desconocido puede lanzar `KeyError`, no convertirse automáticamente en faltante.
 
@@ -140,7 +140,7 @@ Salida: `processed/intl/{year}/aggregate/intl_pull/final_output`.
 1. Leer producto y total; renombrar `id_ref -> v_application_id`, `vintage -> vintage_date` y rellenar nulos con `-3`.
 2. Leer agregados, armonizar llaves y hacer left join primero con producto y luego con total.
 3. Convertir todos los nombres a minúsculas. Esto explica `PFAE_... -> pfae_...` y `Total_... -> total_...`.
-4. Escribir versiones completas y aplicar el truncamiento previsto.
+4. Escribir la versión completa y generar `final_output_truncate`: para cada columna de `to_trunc`, multiplicar por 1000, convertir a `LongType` y dividir entre 1000. Esto trunca hacia cero a tres decimales; no redondea.
 
 Salidas sucesivas:
 
@@ -185,7 +185,7 @@ Definición de `rchp_{m}m`: sea `w_i = longitud - i` para posición `i` iniciand
 | `total_mx_streak_2m` | Definición de `rmax_streak`: máximo de MOP 2 consecutivos en `full_vector`, **sin dividir entre `view`**. ACC conserva el conteo con la corrección `include_num != 1`. |
 | `sdo_moroso_cliente` | `agg_intl2`: suma total de `amt_morosity`, sin filtro de otorgante. |
 | `personal_min_view` | `behavior`: mínimo de `view` dentro de `Category=personal`. `view` es la longitud de `align_payment` antes del relleno, no la longitud del vector total ni una constante 24. |
-| `total_rchp_2m` | Rama total: racha ponderada de MOP 2 sobre `full_vector`, con la fórmula anterior; no pasa por `behavior`. |
+| `total_rchp_2m` | Rama total: racha ponderada de MOP 2 sobre `full_vector`, con la fórmula anterior; no pasa por `behavior`. La salida final se trunca hacia cero a tres decimales mediante `df_truncate`; el faltante `-3` se conserva. |
 
 ## Código Python explicativo para el equipo de API
 
