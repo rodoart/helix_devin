@@ -39,11 +39,13 @@ Las tres funciones SAS inferidas de Accionistas están identificadas con `SUPUES
 - `datapull_tl_common.py`: preparación y UDF explicativas compartidas de Datapull TL.
 - `datapull_pfaes.py`: 10 funciones Datapull TL de PFAEs.
 - `datapull_acc.py`: 4 funciones Datapull TL de Accionistas.
+- `accionistas_participacion.py`: normaliza `app_id`/`id_seq` y consolida las features Accionistas por `id_ref` después de calcularlas por `id_ref,id_seq`.
 - `simulate_inputs.py`: genera los siete CSV sintéticos (cinco SAS y dos Datapull).
 - `run_examples.py`: ejecuta las 82 variables SAS y Datapull TL sobre los ejemplos.
 - `test_examples.py`: prueba las salidas esperadas de los cinco CSV SAS y las reglas comunes.
 - `test_datapull_inputs.py`: valida los dos CSV Datapull y su cobertura documental.
 - `test_datapull_examples.py`: ejecuta las 14 funciones Datapull TL y contrasta su baseline.
+- `test_accionistas_participacion.py`: valida identificadores y ponderación posterior por participación.
 
 El patrón es siempre una lista de diccionarios perteneciente a una solicitud. Los registros TL se agrupan conceptualmente por `ID_REF, ID_SEQ`; PFAEs conserva `ID_SEQ_HIST` en la pivote y lo enlaza con `ID_SEQ` del buró. Las llaves no se convierten a `float`.
 

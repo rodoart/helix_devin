@@ -1,5 +1,11 @@
 """Variables SAS del componente de accionistas (TL).
 
+NIVEL DE AGREGACIÓN
+-------------------
+Estas agregaciones son siempre a nivel ``id_ref,id_seq``, nunca sólo a nivel
+``id_ref``. La normalización de ``app_id`` y la consolidación posterior por
+participación están en ``accionistas_participacion.py`` y son una capa distinta.
+
 CONTRATO COMÚN
 --------------
 Entrada: ``rows`` es una lista de diccionarios de créditos TL de una misma

@@ -1,5 +1,12 @@
 """Las 4 variables **Datapull TL de Accionistas**, separadas de SAS.
 
+NIVEL DE AGREGACIÓN
+-------------------
+Estas agregaciones son siempre a nivel ``id_ref,id_seq``, nunca sólo a nivel
+``id_ref``. Si ``app_id`` o ``id_ref`` trae ``<id_ref>_<id_seq>``, primero debe
+separarse y normalizarse con ``accionistas_participacion.py``; la ponderación
+posterior por participación es otra capa y no cambia estas funciones.
+
 CONTRATO COMÚN
 --------------
 Entrada: ``rows`` es ``List[Dict[str, Any]]`` con todos los créditos TL de una

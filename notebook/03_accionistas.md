@@ -4,6 +4,44 @@
 
 Además de las 26 variables SAS descritas abajo, Accionistas tiene cuatro variables Datapull: `total_mx_streak_2m`, `sdo_moroso_cliente`, `personal_min_view` y `total_rchp_2m`. Su flujo Python/PySpark, fórmulas, insumos, salidas y riesgos están en `07_datapull_online.md`. Las funciones explicativas `calculate_*` están en `api_reference/datapull_acc.py`, separadas de las variables SAS de `api_reference/accionistas.py`. Para `total_mx_streak_2m`, ACC ya conserva los conteos con `include_num != 1`; la copia PFAEs todavía tiene la condición anterior, aunque esa variable no pertenece a su catálogo final. `total_rchp_2m` se entrega truncado hacia cero a tres decimales, reproduciendo `df_truncate`.
 
+## Normalización de llaves y capa de participación
+
+Las reglas originales de SAS y Datapull se calculan a nivel **`id_ref,id_seq`**, no sólo por `id_ref`. La nueva implementación de esta capa posterior está en `api_reference/accionistas_participacion.py`; no cambia ninguna de las funciones `calculate_*` originales.
+
+### Identificadores aceptados
+
+La fuente puede entregar `app_id=20251201990615689_56262154`, ese mismo valor en `id_ref`, o los campos separados. También se acepta la secuencia en notación científica, por ejemplo `20251201990615689_5.6262154E7`. `normalize_app_id` la convierte con `Decimal` a `('20251201990615689', '56262154')`; `build_app_id` genera el identificador combinado canónico y `normalise_accionistas_rows` crea copias con `id_ref`, `id_seq` y `app_id` normalizados. Para SAS se acepta también `id_seq_hist`.
+
+No se debe pasar un `id_ref` combinado directamente a `datapull_acc.calculate_all`: primero hay que separarlo, porque esa función espera los créditos de una sola combinación `id_ref,id_seq`. Los identificadores deben transportarse como texto o enteros exactos; si otro sistema ya los convirtió a un `float` que perdió dígitos, no es posible recuperarlos.
+
+### Cálculo y nivel de salida
+
+Cada fila de entrada debe incluir `provicional_participacion`. El valor está en escala de porcentaje (`1.5`, `15`, `100`), se exige una participación única por `id_ref,id_seq` y se valida que sea numérica y esté entre 0 y 100. La capa ejecuta este orden:
+
+1. Normalizar y agrupar los créditos por `id_ref,id_seq`.
+2. Calcular por separado las 26 SAS de cada secuencia o las 4 Datapull de cada secuencia.
+3. Agrupar las **variables finales ya calculadas** por `id_ref` y obtener, para cada variable:
+
+   `SUM(var_final_seq * provicional_participacion / 100)` sobre todas las secuencias de esa referencia.
+
+La salida es `{id_ref: {variable_final: valor_ponderado}}`. Por tanto, esta ponderación está a nivel **cliente/referencia después de las features por solicitud**; no es una agregación de créditos, un join entre SAS y Datapull ni una etapa del pipeline original. No se vuelve a truncar, no se alteran códigos negativos especiales y `NaN` se propaga como faltante. Las participaciones no se normalizan para sumar 100: cualquier suma distinta debe revisarse como regla/dato de negocio.
+
+```python
+from api_reference.accionistas_participacion import (
+    calculate_all_con_participacion,
+    calculate_datapull_con_participacion,
+    calculate_sas_con_participacion,
+)
+
+sas_por_ref = calculate_sas_con_participacion(rows_sas, tipos_cambio)
+datapull_por_ref = calculate_datapull_con_participacion(rows_datapull_acc)
+las_30_por_ref = calculate_all_con_participacion(
+    rows_sas, rows_datapull_acc, tipos_cambio
+)
+```
+
+La función combinada exige que SAS y Datapull cubran los mismos `id_ref` y devuelve 30 variables por referencia. `api_reference/test_accionistas_participacion.py` comprueba la notación científica, los formatos separado/combinado, la fórmula manual, el aislamiento entre secuencias, la ausencia de mutaciones y las participaciones inválidas.
+
 ## Archivos y flujo SAS
 
 La ruta es `datapull/sas_codes_text/shareholder/variables_tl_accionistas_online`.

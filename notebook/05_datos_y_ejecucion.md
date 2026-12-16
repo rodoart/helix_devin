@@ -34,12 +34,14 @@ El segundo comando imprime 82 resultados: 26 DnB SAS, 16 PFAEs SAS, 26 accionist
 Ejecutar las pruebas desde la raíz:
 
 ```bash
-python -m unittest api_reference.test_examples api_reference.test_datapull_inputs api_reference.test_datapull_examples -v
+python -m unittest discover -t . -s api_reference -p 'test*.py' -v
 ```
 
 El módulo `api_reference/test_examples.py` lee los cinco CSV SAS, ejecuta las tres cadenas y comprueba las 68 salidas con tolerancia numérica. También verifica 15 registros por CSV, una sola llave por solicitud, cobertura contra `model_var_reference`, filtros TL (13 créditos PFAEs y 14 accionistas), códigos `SQLRatio`, ratios DnB con `INIT_BAL`/truncamiento/`-99999`, y filtros IQ con fechas futuras.
 
 `api_reference/test_datapull_inputs.py` valida los otros dos CSV y que `07_datapull_online.md` contenga exactamente las 14 variables Datapull de los catálogos. `api_reference/test_datapull_examples.py` ejecuta las 14 funciones individuales y `calculate_all`, contrasta `datapull_expected_output.json` y prueba rachas, alineación, relleno, faltantes y el predicado no Banamex. Ninguno ejecuta PySpark.
+
+`api_reference/test_accionistas_participacion.py` valida la normalización exacta de `app_id` con notación científica, la separación `id_ref,id_seq`, la ponderación por `provicional_participacion` y la unión posterior de las 30 variables Accionistas por referencia. El detalle del contrato y del nivel de agregación está en `03_accionistas.md`.
 
 Si una regla confirmada cambia, hay que actualizar deliberadamente la implementación y el baseline. Si cambian los CSV generados, se debe recalcular el JSON y revisar cada diferencia; no se debe regenerar automáticamente durante las pruebas.
 

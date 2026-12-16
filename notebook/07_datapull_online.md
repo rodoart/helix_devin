@@ -194,6 +194,7 @@ Las 14 funciones se mantienen separadas de las variables SAS y llevan el prefijo
 - `api_reference/datapull_tl_common.py`: deduplicación, alineación, relleno, vector total, categorías, UDF y agregación por producto.
 - `api_reference/datapull_pfaes.py`: 10 funciones `calculate_<variable>` y `calculate_all` de **Datapull TL PFAEs**.
 - `api_reference/datapull_acc.py`: 4 funciones `calculate_<variable>` y `calculate_all` de **Datapull TL Accionistas**.
+- `api_reference/accionistas_participacion.py`: separa/normaliza el `app_id` combinado de ACC antes de llamar a las funciones por `id_ref,id_seq`; opcionalmente consolida las variables finales por `id_ref` con `provicional_participacion`. Es una capa posterior, no parte del datapull original.
 
 Todas reciben `rows: List[Dict[str, Any]]`, correspondiente a una sola solicitud `id_ref,id_seq`, y devuelven `float`. No necesitan `rows_2` ni joins externos. `calculate_all` comparte la preparación entre variables; llamar a cada función individual repite la preparación deliberadamente para mantener ejemplos autocontenidos.
 
@@ -253,3 +254,17 @@ Se generan dos entradas canónicas de 15 créditos cada una:
 Comparten la llave `202112317990049362 / 73763953`, corte diciembre de 2021, historiales de 24 caracteres y productos suficientes para `tdc_rev`, `automovil`, `PFAE` y `personal`. Incluyen una racha de nueve unos, MOP 2/4/7, códigos especiales, saldos/mora/pagos no nulos y otorgantes Banamex/no Banamex. Son datos artificiales para recorrer reglas, no una distribución de clientes ni salidas esperadas del modelo.
 
 `api_reference/test_datapull_inputs.py` valida estructura, llaves, campos, historiales y cobertura documental. `api_reference/test_datapull_examples.py` comprueba las 14 salidas contra `datapull_expected_output.json` y ejercita las funciones individuales. Ninguno ejecuta los pipelines PySpark ni certifica equivalencia productiva.
+
+## Reconciliación de tres casos PFAEs con desfase de corte
+
+Se transcribieron tres insumos y sus salidas calculadas/esperadas bajo `data/api_reference/2026-09/all_id_refs/`; esa carpeta contiene datos sensibles y está excluida de Git. En los tres casos, las funciones de `api_reference/datapull_pfaes.py` reprodujeron primero las 10 salidas calculadas fotografiadas. Después, al hacer `mis_date` y `vintage` consistentes con el mes `yyyyMM` de `id_ref`, reprodujeron también las 10 salidas esperadas de cada caso.
+
+| `id_ref` | Corte fotografiado → corte esperado | Únicas diferencias calculada → esperada |
+|---|---|---|
+| `20260827990757617` | `2026-09-01` → `2026-08-01` | `automovil_max_rch_1m_9c`: `10` → `9` |
+| `20260828990758482` | `2026-09-01` → `2026-08-01` | `total_rmx_streak_4m`: `1/73` → `1/72`; `total_rmx_streak_7m`: `7/73` → `7/72`; `automovil_max_rch_1m_9c`: `4` → `3` |
+| `20260626990724143` | `2026-07-01` → `2026-06-01` | `total_rmx_streak_4m` y `total_rmx_streak_7m`: `1/102` → `1/101`; `automovil_max_rch_1m_9c`: `3` → `2` |
+
+La causa no está en las funciones de rachas: el corte un mes posterior antepone una `Y` adicional en `align`. Esto incrementa `view`, desplaza una posición el inicio de las rachas y cambia los ratios que dividen entre la longitud del vector. Las rachas ponderadas `rchp` no cambian con esos `Y` iniciales: el carácter añadido vale cero y los pesos de las posiciones originales se conservan porque tanto la longitud como el índice se desplazan en la misma cantidad. Los saldos y el MOP máximo tampoco cambian en estos casos.
+
+Para reconstrucciones históricas no debe fijarse indiscriminadamente `mis_date=2026-09-01`: hay que usar el periodo coherente con el caso. El pipeline deriva `vintage` del prefijo de `id_ref`, mientras `mis_date` viene del parámetro de ejecución; ambos deben revisarse juntos. Las 60 comparaciones (30 contra la salida fotografiada y 30 contra la esperada) coinciden con tolerancia `1e-12`; no fue necesario modificar las reglas de PFAEs.
