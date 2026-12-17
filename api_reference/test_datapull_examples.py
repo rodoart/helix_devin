@@ -132,10 +132,50 @@ class DatapullOutputTests(unittest.TestCase):
         rows = [credit(nm_grntor="BANAMEX", no_out_dt_pymts=1, no_pymts=2)]
         self.assertEqual(datapull_pfaes.calculate_pct_outp_cliente_no_banamex(rows), 0.5)
 
-    def test_missing_history_and_invalid_mop(self) -> None:
-        """Sin historial se devuelve -3; un código desconocido se rechaza."""
-        self.assertEqual(datapull_acc.calculate_total_mx_streak_2m([]), -3.0)
-        self.assertEqual(datapull_acc.calculate_total_rchp_2m([]), -3.0)
+    def test_original_null_join_bug_is_optional(self) -> None:
+        """Sin filas producto/total reproduce el nulo del bug o su desactivación."""
+        rows = [credit(pymts_hist="", dt_rcnt_pymt_hist="")]
+        affected = {
+            "total_mx_streak_2m",
+            "personal_min_view",
+            "total_rchp_2m",
+        }
+        actual = datapull_acc.calculate_all(rows)
+        disabled = datapull_acc.calculate_all(
+            rows, preserve_original_null_join_bug=False
+        )
+        self.assertEqual(actual["sdo_moroso_cliente"], 0.0)
+        for name in affected:
+            with self.subTest(variable=name):
+                self.assertTrue(math.isnan(actual[name]))
+                self.assertEqual(disabled[name], -3.0)
+                function = getattr(datapull_acc, f"calculate_{name}")
+                self.assertTrue(math.isnan(function(rows)))
+                self.assertEqual(
+                    function(rows, preserve_original_null_join_bug=False), -3.0
+                )
+
+    def test_existing_aggregate_rows_keep_minus_three(self) -> None:
+        """El nulo del join no sustituye faltantes dentro de una fila existente."""
+        rows = [credit(pymts_hist="0" * 24)]
+        self.assertEqual(datapull_acc.calculate_personal_min_view(rows), -3.0)
+        self.assertEqual(datapull_acc.calculate_total_rchp_2m(rows), -3.0)
+        self.assertEqual(datapull_acc.calculate_total_mx_streak_2m(rows), 0.0)
+
+    def test_missing_history_opt_out_and_invalid_mop(self) -> None:
+        """La emulación desactivada devuelve -3; un MOP desconocido se rechaza."""
+        self.assertEqual(
+            datapull_acc.calculate_total_mx_streak_2m(
+                [], preserve_original_null_join_bug=False
+            ),
+            -3.0,
+        )
+        self.assertEqual(
+            datapull_acc.calculate_total_rchp_2m(
+                [], preserve_original_null_join_bug=False
+            ),
+            -3.0,
+        )
         self.assertEqual(datapull_pfaes.calculate_pfae_min_rchp_1m([]), -3.0)
         with self.assertRaisesRegex(ValueError, "Código MOP no soportado"):
             datapull_pfaes.calculate_total_max_mop_full([credit(pymts_hist="Z" + "0" * 23)])

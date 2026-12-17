@@ -149,6 +149,10 @@ Salidas sucesivas:
 - `processed/intl/{year}/final_output_full_all_var`
 - `processed/intl/{year}/final_output_truncate`
 
+**Bug del Datapull TL original — nulos posteriores al join.** El `fillna(-3)` de producto/total ocurre antes de los left joins. Si una solicitud no produjo ninguna fila en una de esas ramas, el join crea nulos después del relleno y `final_output_truncate` conserva esos nulos. Esto no depende de que exista un solo crédito: varios créditos sin historial producen el mismo caso. Si la fila agregada sí existe, pero una categoría, un vector o un denominador es faltante, el valor imputado sigue siendo `-3`.
+
+`api_reference/datapull_acc.py` reproduce este bug por defecto mediante `preserve_original_null_join_bug=True`: devuelve `math.nan`, que la API debe serializar como `null`, únicamente cuando no existe la fila producto/total correspondiente. Con `preserve_original_null_join_bug=False` se desactiva la emulación y se recupera el comportamiento anterior de `-3`. La implementación se limita al caso validado de ACC; no cambia las salidas de PFAEs. La capa `accionistas_participacion.py` expone el mismo parámetro y propaga el faltante.
+
 ### 7. Segmentación y arquitectura
 
 `clientesBanderas` calcula meses desde `dt_open` hasta vintage, deduplica por mínimo `id_seq` y define `hitIntl=1` únicamente cuando `maxmob==3`. La arquitectura une esa bandera, conserva solo `hitIntl==1`, castea columnas no string/double/date a `double`, rellena nulos con `-3` y aplica `VectorAssembler`.
@@ -185,7 +189,7 @@ Definición de `rchp_{m}m`: sea `w_i = longitud - i` para posición `i` iniciand
 | `total_mx_streak_2m` | Definición de `rmax_streak`: máximo de MOP 2 consecutivos en `full_vector`, **sin dividir entre `view`**. ACC conserva el conteo con la corrección `include_num != 1`. |
 | `sdo_moroso_cliente` | `agg_intl2`: suma total de `amt_morosity`, sin filtro de otorgante. |
 | `personal_min_view` | `behavior`: mínimo de `view` dentro de `Category=personal`. `view` es la longitud de `align_payment` antes del relleno, no la longitud del vector total ni una constante 24. |
-| `total_rchp_2m` | Rama total: racha ponderada de MOP 2 sobre `full_vector`, con la fórmula anterior; no pasa por `behavior`. La salida final se trunca hacia cero a tres decimales mediante `df_truncate`; el faltante `-3` se conserva. |
+| `total_rchp_2m` | Rama total: racha ponderada de MOP 2 sobre `full_vector`, con la fórmula anterior; no pasa por `behavior`. La salida final se trunca hacia cero a tres decimales mediante `df_truncate`. Si existe la fila total, el faltante `-3` se conserva; si no existe, el bug del join deja nulo. |
 
 ## Código Python explicativo para el equipo de API
 
@@ -203,6 +207,11 @@ from api_reference import datapull_acc, datapull_pfaes
 
 pfae_vars = datapull_pfaes.calculate_all(datapull_pfae_rows)
 acc_vars = datapull_acc.calculate_all(datapull_acc_rows)
+# Desactiva la emulación del bug de nulos posterior al left join:
+acc_vars_con_menos_3 = datapull_acc.calculate_all(
+    datapull_acc_rows,
+    preserve_original_null_join_bug=False,
+)
 rmx4 = datapull_pfaes.calculate_total_rmx_streak_4m(datapull_pfae_rows)
 mx2 = datapull_acc.calculate_total_mx_streak_2m(datapull_acc_rows)
 ```
@@ -228,7 +237,7 @@ Los docstrings de módulo detallan campos comunes y cada función documenta entr
 - **Predicado no Banamex:** el código usa `~contains(BANAMEX) | ~contains(SOFOM)`, no `~(contains(BANAMEX) | contains(SOFOM))`. Un otorgante que contiene ambos textos queda fuera; uno con solo uno de ellos queda dentro. Con `nm_grntor` nulo, la condición no es verdadera y el `when(...).otherwise(0)` aporta cero. Conservar para equivalencia y revisar aparte si es la regla de negocio deseada.
 - **`search_last_mop`:** usa `re.search(...).start()+1`, es decir, la primera coincidencia, aunque el nombre/comentario sugiere la última. No afecta directamente a las 14 seleccionadas, pero sí a otras columnas del mismo vector.
 - **Orden temporal:** la posición 1 es el extremo inicial del historial alineado y la ponderación da mayor peso a posiciones tempranas. Confirmar con el proveedor qué extremo es el mes más reciente; no invertir el historial por conveniencia.
-- **Faltantes diferenciados:** producto/total usan `-3`; varias agregaciones usan `-1`; `arch` vuelve a rellenar `-3`. No aplicar un único cero global. Distinguir ausencia de crédito/categoría, historial vacío, denominador cero y dato inválido.
+- **Faltantes diferenciados:** producto/total usan `-3` cuando la fila agregada existe; el bug del join puede dejar nulo cuando no existe. Varias agregaciones usan `-1` y `arch` vuelve a rellenar `-3`. No aplicar un único cero global. Distinguir ausencia de fila, ausencia de categoría, historial vacío, denominador cero y dato inválido.
 - **Tipos UDF:** muchas UDF numéricas se registran como `StringType` y luego se multiplican por 1 o se castean a `double`. La API debe devolver números, pero cualquier cambio de tipos en PySpark requiere pruebas de equivalencia, especialmente para nulos y valores especiales.
 - **Códigos MOP:** `U=-1`, mientras `X,D,Y,R` se vuelven cero tras sus respectivas preparaciones. Un código desconocido puede abortar el cálculo. Definir validación de entrada sin cambiar silenciosamente códigos aceptados.
 - **Categorías:** las reglas tienen orden, contenido de texto sensible a mayúsculas y hasta una etiqueta `micofinanciera` distinta de `microfinanciera` en otra rama. No unificar nombres sin revisar el contrato del artefacto.

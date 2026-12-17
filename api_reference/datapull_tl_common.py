@@ -9,8 +9,9 @@ cadenas numéricas y fechas admitidas por ``common.as_date``. Se requieren
 
 Salida: estructuras intermedias en memoria y valores ``float``. Los faltantes
 del historial se representan con ``math.nan`` al calcular; una variable de
-producto/total sin datos después del join final devuelve ``-3.0``. No se leen
-archivos, no se usa Spark y no se modifican los diccionarios de entrada.
+producto/total sin datos devuelve normalmente ``-3.0``. ACC puede emular el bug
+del Datapull TL original que deja ``math.nan`` cuando no existe fila para el join.
+No se leen archivos, no se usa Spark y no se modifican los diccionarios de entrada.
 """
 
 from __future__ import annotations
@@ -28,10 +29,12 @@ PFAE_CONTRACTS = {"CT", "CS", "HA", "PA", "PQ", "RF", "FI", "RC", "PR", "DE", "A
 
 @dataclass
 class PaymentContext:
-    """Salida intermedia: vector consolidado y métricas por crédito/producto."""
+    """Salida intermedia: vector, métricas y existencia de filas antes del join."""
 
     full_vector: Optional[str]
     products: List[Row]
+    product_row_exists: bool
+    full_row_exists: bool
 
 
 def _text(value: Any) -> Optional[str]:
@@ -200,7 +203,12 @@ def prepare_datapull(rows: List[Row]) -> tuple[List[Row], PaymentContext]:
             "rchp_2m": weighted_streak(history, 2),
             "rch_1m_9c": float(first_streak_position(history, 1, 9) or 0),
         })
-    return data, PaymentContext(_build_full_vector(aligned), products)
+    return data, PaymentContext(
+        full_vector=_build_full_vector(aligned),
+        products=products,
+        product_row_exists=bool(products),
+        full_row_exists=bool(aligned),
+    )
 
 
 def spark_sum(rows: List[Row], field: str,

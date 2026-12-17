@@ -186,7 +186,7 @@ def calculate_sas_con_participacion(
 
 
 def calculate_datapull_con_participacion(
-    rows: List[Row],
+    rows: List[Row], *, preserve_original_null_join_bug: bool = True
 ) -> dict[str, dict[str, float]]:
     """Calcula las 4 Datapull ACC por ``id_ref,id_seq`` y las pondera por ``id_ref``.
 
@@ -194,14 +194,24 @@ def calculate_datapull_con_participacion(
     y ``provicional_participacion``. Antes de llamar a ``datapull_acc`` separa el
     identificador: sus agregaciones son por solicitud, no sólo por ``id_ref``.
     Salida: las mismas 4 variables por referencia, sin repetir su truncamiento.
+    El parámetro conserva o desactiva el bug de nulos posteriores al join del
+    Datapull TL original; un ``math.nan`` se propaga durante la ponderación.
     """
-    return _weighted_by_reference(rows, datapull_acc.calculate_all)
+    return _weighted_by_reference(
+        rows,
+        lambda group: datapull_acc.calculate_all(
+            group,
+            preserve_original_null_join_bug=preserve_original_null_join_bug,
+        ),
+    )
 
 
 def calculate_all_con_participacion(
     rows_sas: List[Row],
     rows_datapull: List[Row],
     rows_2: Optional[List[Row]] = None,
+    *,
+    preserve_original_null_join_bug: bool = True,
 ) -> dict[str, dict[str, float]]:
     """Une las 26 SAS y 4 Datapull ya ponderadas para cada ``id_ref``.
 
@@ -209,10 +219,14 @@ def calculate_all_con_participacion(
     deben cubrir exactamente las mismas referencias; cada una puede tener varias
     secuencias y créditos. Salida: 30 variables por referencia. La unión ocurre
     después de calcular por secuencia y ponderar cada fuente, no mediante un join
-    de créditos entre SAS y Datapull.
+    de créditos entre SAS y Datapull. El último parámetro controla exclusivamente
+    la emulación del bug de nulos del Datapull TL ACC original.
     """
     sas = calculate_sas_con_participacion(rows_sas, rows_2)
-    datapull = calculate_datapull_con_participacion(rows_datapull)
+    datapull = calculate_datapull_con_participacion(
+        rows_datapull,
+        preserve_original_null_join_bug=preserve_original_null_join_bug,
+    )
     if set(sas) != set(datapull):
         raise ValueError("SAS y Datapull deben contener los mismos id_ref")
     return {reference: {**sas[reference], **datapull[reference]} for reference in sas}

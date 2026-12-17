@@ -119,6 +119,20 @@ class ParticipationTests(unittest.TestCase):
                 self.assert_number(actual[REF][name], value)
         self.assertEqual(actual["20251201990615690"]["sdo_moroso_cliente"], 40.0)
 
+    def test_datapull_null_join_bug_option_propagates(self) -> None:
+        """La capa superior propaga el nulo del bug o permite desactivarlo."""
+        row = credit(f"{REF}_{SEQ}", 100, 0, "")
+        row["dt_rcnt_pymt_hist"] = ""
+        actual = calculate_datapull_con_participacion([row])[REF]
+        disabled = calculate_datapull_con_participacion(
+            [row], preserve_original_null_join_bug=False
+        )[REF]
+        self.assertEqual(actual["sdo_moroso_cliente"], 0.0)
+        for name in ("total_mx_streak_2m", "personal_min_view", "total_rchp_2m"):
+            with self.subTest(variable=name):
+                self.assertTrue(math.isnan(actual[name]))
+                self.assertEqual(disabled[name], -3.0)
+
     def test_sas_matches_manual_weighting(self) -> None:
         """Las 26 SAS ponderadas coinciden con el cálculo manual por secuencia."""
         first = read_csv("accionistas_input.csv")
